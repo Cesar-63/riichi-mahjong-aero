@@ -15,6 +15,9 @@ export const TIMING = {
   botMs: 600, // test-mode bot thinking time
   // pause at the start of every hand for the shuffle/wall/dice/deal animation
   introMs: Number(env.INTRO_SECONDS ?? 8) * 1000,
+  // pause after a riichi is declared, for its cinematic (table3d.js
+  // RIICHI_CINEMA, plus room for the polling to catch up)
+  cinemaMs: Number(env.CINEMA_SECONDS ?? 5) * 1000,
   offlineMs: 1500, // decision time for disconnected players
   offlineAfterMs: 10000,
 };
@@ -449,6 +452,13 @@ function afterChange(room, g, now) {
     room.requests = {}; // tile ids are reused every hand
     room.noRiichi = {}; // "no riichi" is for one hand
   }
+  // a riichi just declared: nobody's clock runs (bots included) while its
+  // cinematic plays
+  const riichi = s.events.findLast((e) => e.type === 'riichi');
+  if (riichi && riichi.id > (room.clock.cinemaSeq || 0)) {
+    room.clock.cinemaSeq = riichi.id;
+    room.clock.cinemaUntil = now + TIMING.cinemaMs;
+  }
   if (s.phase === 'end') {
     room.status = 'finished';
     room.clock.decisions = {};
@@ -493,8 +503,9 @@ function schedule(room, now, seen) {
   const key = `${g.s.phase}:${g.s.seq}`;
   const old = room.clock.decisions;
   const next = {};
-  // Decisions taken during the deal animation start counting when it ends.
-  const t0 = Math.max(now, room.clock.introUntil || 0);
+  // Decisions taken during the deal animation or a riichi's cinematic
+  // start counting when it ends.
+  const t0 = Math.max(now, room.clock.introUntil || 0, room.clock.cinemaUntil || 0);
   for (const seat of g.pendingSeats()) {
     if (old[seat] && old[seat].key === key) {
       next[seat] = old[seat];
@@ -611,5 +622,7 @@ function viewFor(room, token, seen, now) {
     : null;
   const introLeft = (room.clock && room.clock.introUntil || 0) - now;
   view.intro = introLeft > 0 ? { left: introLeft, total: TIMING.introMs } : null;
+  const cinemaLeft = (room.clock && room.clock.cinemaUntil || 0) - now;
+  view.cinema = cinemaLeft > 0 ? { left: cinemaLeft, total: TIMING.cinemaMs } : null;
   return { ...base, game: view };
 }

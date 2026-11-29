@@ -176,16 +176,18 @@ function riichiRon(config = {}) {
   return g;
 }
 // played the same with or without washizu tiles
-function riichiRonScene(config) {
+// seat: whose eyes (1: the one who declares riichi, my own riichi)
+function riichiRonScene(config, seat = 0) {
   const g = riichiRon(config);
-  const rec = recorder();
+  const rec = recorder(seat);
   rec.add(g, 900);
   g.act(0, { type: 'discard', tile: idOf(g, 0, 33) });
   passAll(g);
   rec.add(g);
   g.act(1, { type: 'riichi', tile: g.s.k.drawn });
   passAll(g);
-  rec.add(g, 1600);
+  // its cinematic (#108; in the game the server stops the clocks meanwhile)
+  rec.add(g, 5000);
   for (const seat of [2, 3]) {
     tsumogiri(g, seat);
     passAll(g);
@@ -201,7 +203,11 @@ function riichiRonScene(config) {
 }
 {
   const rec = riichiRonScene();
-  scenes.push({ id: 'riichi-ron', name: 'Riichi y ron de un rival', note: 'El rival de la derecha declara riichi (palito) y te hace ron: la mano cae, la ficha del ron vuela y llegan dora y ura. Después le arrojas tus palitos y él se los lleva, con el de su riichi.', steps: rec.steps, length: rec.end });
+  scenes.push({ id: 'riichi-ron', name: 'Riichi y ron de un rival', note: 'El rival de la derecha declara riichi (cinemática: su cara, la ficha en alto y el golpe; palito) y te hace ron: la mano cae, la ficha del ron vuela y llegan dora y ura. Después le arrojas tus palitos y él se los lleva, con el de su riichi.', steps: rec.steps, length: rec.end });
+}
+{
+  const rec = riichiRonScene({}, 1);
+  scenes.push({ id: 'my-riichi', name: 'Tu riichi', note: 'Declaras riichi (cinemática: con personajes, tu personaje entero levanta la ficha y la golpea) y ganas por ron al de tu izquierda.', steps: rec.steps, length: rec.end });
 }
 
 // ------------------------------------------------------------- my tsumo

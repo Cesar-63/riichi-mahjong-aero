@@ -99,6 +99,9 @@ servidor. Es una prueba de concepto comunitaria y sin fines de lucro.
      - **Ordenar la mano sola** (lo mismo que la A de la barra lateral) y
        **Mostrar la mano del compañero** (por equipos; lo mismo que el clic en
        su aviso).
+     - **Cinemática al declarar riichi** (encendida por defecto; nunca con
+       "reducir movimiento" del sistema): ver
+       [Cinemática de riichi](#cinemática-de-riichi).
    - **Reglas del salón** y **Pantalla completa**.
    - **Abandonar partida**: tu asiento sigue en automático (tsumogiri) hasta
      el final y los demás lo ven como "(abandonó)". Puedes volver uniéndote
@@ -709,6 +712,32 @@ En la mesa:
   cámara mira su mano desde detrás de su asiento.
 - Entre jugadas respiran, miran su mano, levantan la vista hacia los demás y
   cada tanto hacen su gesto.
+- **Riichi**: quien declara levanta la ficha sobre la mesa, la muestra y la
+  golpea de lado en su río, mientras la cámara corta entre primeros planos
+  (ver [Cinemática de riichi](#cinemática-de-riichi)). Si eres tú, tu
+  personaje aparece entero solo durante esa escena.
+
+### Cinemática de riichi
+
+Al declarar riichi (un rival o tú), la mesa pasa unos 4 segundos a cámara
+de cine, con franjas negras y el cartel **立直** con el retrato y el nombre
+de quien declara:
+
+1. **Su cara de cerca**, con la cámara acercándose.
+2. **Contrapicado** desde el paño: la ficha en alto y su cara mirándola.
+3. **El golpe**: la cámara junto al río, un zoom rápido, la ficha cae de
+   lado, la imagen tiembla y destella.
+4. **La reacción** de un rival (el de enfrente primero).
+
+Sin personajes en la mesa, las mismas tomas siguen a la ficha, y la última
+mira el río desde arriba. **El reloj de todos se detiene mientras dura**
+(también los bots esperan): el servidor congela los turnos 5 segundos al
+declararse el riichi (`CINEMA_SECONDS`), y el turno siguiente, o la
+decisión de hacer ron, empieza entera al terminar. Un clic en la mesa la
+salta, un ron la corta, y se apaga en **Configuración**. Las tomas están en
+`public/js/three3d/cinema.js`; las escenas **Riichi y ron de un rival** y
+**Tu riichi** del laboratorio la muestran (casilla **Cinemática de
+riichi**, con la cámara del juego).
 
 Todo el movimiento está hecho por código (`public/js/three3d/characters.js`):
 los modelos solo traen un esqueleto en reposo, y la postura, la mirada, los
@@ -791,7 +820,8 @@ invocación puede caer en una instancia distinta): Redis es obligatorio en
 producción.
 
 Variables opcionales: `TURN_SECONDS` (5), `BANK_SECONDS` (10),
-`RESULT_SECONDS` (20, tiempo para cerrar la pantalla de resultado; cuenta desde que termina la mano, antes de la revelación y el pago con palitos).
+`RESULT_SECONDS` (20, tiempo para cerrar la pantalla de resultado; cuenta desde que termina la mano, antes de la revelación y el pago con palitos),
+`CINEMA_SECONDS` (5, pausa de todos los relojes tras declararse un riichi, para su cinemática; 0 la quita).
 
 ### Costo aproximado
 
@@ -822,7 +852,7 @@ mesa 3D real para mirar las animaciones de cerca y afinarlas:
 
 - **Escenas**: inicio de mano (revolver, muros, dados, reparto), robos y
   descartes (con 3 honba y 2 depósitos de riichi), pon de un rival, tu pon y tu chi, riichi y ron de un rival, tu
-  tsumo, tu tsumo con tres kan, empate, kan y muro muerto, doble ron, racha
+  riichi (los dos con su cinemática), tu tsumo, tu tsumo con tres kan, empate, kan y muro muerto, doble ron, racha
   (cielo, mar y fuego, con el brillo de las manos), y el modo Washizu (el
   inicio de mano con el agujero, una mano con fichas de vidrio, y riichi y
   ron con los ura saliendo del agujero), y el duelo de sangre (600 cc, 1200 cc

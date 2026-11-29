@@ -185,6 +185,7 @@ function makeRig(gltf, id, rel, own) {
   const flatFingers = V(0.18, -0.05, 1).normalize(); // lying on the rail, a little turned in
   const gripFingers = V(0.1, -0.85, 0.5).normalize(); // over a tile: from above, reaching forward
   const ownFingers = V(0.35, -0.55, 0.75).normalize();
+  const raiseFingers = V(-0.15, 1, 0.35).normalize(); // holding a tile up high
   const look = V(0, -0.5, 1).normalize(); // where the face points, smoothed
   const downAtHand = seatPoint(-1, 0.6, 9);
   const headAt = () => at.head;
@@ -258,7 +259,8 @@ function makeRig(gltf, id, rel, own) {
     // ---- the body
     const breath = Math.sin(time * 1.9) * 0.008;
     const sway = Math.sin(time * 0.37 + rel) * 0.012 * style.sway;
-    const far = w > 0 ? clamp((jointAt('armR', 'spine').distanceTo(wristFor(play.grip, gripFingers)) - (upper + fore) * 0.9) / 0.3, 0, 1) : 0;
+    const raising = !!(p && p.kind === 'riichi');
+    const far = w > 0 && !raising ? clamp((jointAt('armR', 'spine').distanceTo(wristFor(play.grip, gripFingers)) - (upper + fore) * 0.9) / 0.3, 0, 1) : 0;
     clear += (clearGoal - clear) * (1 - Math.exp(-dt * 6));
     leanNow += (style.lean - clear * (0.12 + Math.max(0, style.lean)) + far * w * 0.5 - leanNow) * (1 - Math.exp(-dt * 12));
     twistNow += (far * w * 0.3 - twistNow) * (1 - Math.exp(-dt * 12));
@@ -303,7 +305,7 @@ function makeRig(gltf, id, rel, own) {
     }
     const head = jointAt('head', 'spine');
     const want = target.clone().sub(head).normalize();
-    want.y = clamp(want.y, -0.42, 0.3);
+    want.y = clamp(want.y, -0.42, raising && w > 0.25 ? 0.75 : 0.3);
     want.x = clamp(want.x, -0.8, 0.8);
     want.z = Math.max(want.z, 0.35);
     look.lerp(want.normalize(), 1 - Math.exp(-dt * 7)).normalize();
@@ -311,10 +313,15 @@ function makeRig(gltf, id, rel, own) {
     aim('head', headUp.addScaledVector(look, -headUp.dot(look)), look);
 
     // ---- arms
-    const gripWrist = wristFor(play.grip, gripFingers);
+    // a riichi tile held up high (cinema.js): the fingers point up, the
+    // tile shown to the table
+    const shoulderR = jointAt('armR', 'spine');
+    const up = raising ? ease((play.grip.y - shoulderR.y) / (upper + fore) * 2.5) : 0;
+    const holdFingers = gripFingers.clone().lerp(raiseFingers, up).normalize();
+    const gripWrist = wristFor(play.grip, holdFingers);
     const wristR = restR.clone().lerp(lapR, clear).lerp(gripWrist, w);
-    wristR.y += lift * style.lift + breath * 0.3;
-    const fingersR = flatFingers.clone().lerp(gripFingers, w).add(V(0, flick * 0.9, 0)).normalize();
+    wristR.y += lift * style.lift * (1 - up) + breath * 0.3;
+    const fingersR = flatFingers.clone().lerp(holdFingers, w).add(V(0, flick * 0.9, 0)).normalize();
     arm('R', wristR, V(-0.7, -0.6, -0.3), fingersR, V(1, 0, 0).lerp(V(0.8, 0.3, -0.4), w));
     const gesturePoint = (from === 'head' ? headAt() : at.spine).clone().add(V(...offset).applyQuaternion(q[from]));
     const wristL = restL.clone().lerp(lapL, clear).lerp(gesturePoint, g);
@@ -355,7 +362,7 @@ function makeRig(gltf, id, rel, own) {
         obj, kind, t: 0, lead, dur: durMs / 1000, w0: play.w,
         reach: clamp(lead, 0.06, style.reach),
         // a drawn tile is let go at once; a discard is pressed down a moment
-        hold: kind === 'discard' ? Math.max(style.hold, own ? 0.12 : 0) : 0.03,
+        hold: kind === 'discard' || kind === 'riichi' ? Math.max(style.hold, own ? 0.12 : 0) : 0.03,
         back: style.back,
       };
       if (play.w < 0.05) play.grip.copy(obj.position).applyMatrix4(toLocal);
@@ -368,6 +375,11 @@ function makeRig(gltf, id, rel, own) {
       if (on && play.on) play.on.t = Math.max(play.on.t, play.on.lead + play.on.dur + play.on.hold);
       if (!own) root.visible = !hidden;
     },
+    // where the head and the right shoulder are, in the world, and how long
+    // the arm is (for the cinematics' cameras, cinema.js)
+    headWorld: (out = V(0, 0, 0)) => bones.head.getWorldPosition(out),
+    shoulderWorld: (out = V(0, 0, 0)) => bones.armR.getWorldPosition(out),
+    armLength: (upper + fore) * SCALE,
     // something to follow with the eyes for a moment (a tile on its way)
     attend(obj, secs) {
       attention.obj = obj;
@@ -448,7 +460,7 @@ export function createCharacters(world) {
     play(rel, kind, obj, waitMs, durMs) {
       if (!group.visible) return;
       if (rigs[rel]) rigs[rel].play(obj, waitMs, durMs, kind);
-      if (kind !== 'discard') return;
+      if (kind !== 'discard' && kind !== 'riichi') return;
       rigs.forEach((r, i) => {
         if (r && i !== rel && (i !== 0 || wholeSelf)) r.attend(obj, (waitMs + durMs) / 1000 + 0.9);
       });
@@ -463,6 +475,15 @@ export function createCharacters(world) {
       rigs.forEach((r, i) => r && r.setClear(on, on && i === hide));
     },
     seated: (rel) => group.visible && !!rigs[rel],
+    // a whole character sits at rel (not the player's own forearm): its
+    // head, right shoulder and arm length for the cinematics, or null
+    body(rel) {
+      const r = group.visible && rigs[rel];
+      if (!r || r.own) return null;
+      return { head: r.headWorld(), shoulder: r.shoulderWorld(), arm: r.armLength };
+    },
+    // the player's own character is whole for now (a cinematic of their riichi)
+    wholeSelf: () => wholeSelf,
     visible: () => group.visible,
   };
 }

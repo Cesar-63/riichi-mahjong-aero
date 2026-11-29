@@ -49,6 +49,9 @@ function start() {
   table = createTable3D(stage, { signal: abort.signal, onPick: () => {} });
   table.setCallouts([...stage.querySelectorAll('.callout')]);
   table.setPass(pass);
+  // the riichi cinematic (#108); the calls shouted over the table wait
+  table.setCinema($('#lab-cinema').checked);
+  table.onCinema((on) => stage.classList.toggle('cinema', on));
   // the broadcast view (#87): everybody at the table and every hand open
   table.setBroadcast(broadcastOn());
   table.showHand($('#lab-hand').checked && !broadcastOn());
@@ -271,6 +274,11 @@ $('#lab-people').addEventListener('change', (e) => {
   if (table) table.showCharacters(e.target.checked, castOf(scene));
 });
 $('#lab-people').checked = store.get('lab.people') !== '';
+$('#lab-cinema').addEventListener('change', (e) => {
+  store.set('lab.cinema', e.target.checked ? '' : '0');
+  if (table) table.setCinema(e.target.checked);
+});
+$('#lab-cinema').checked = store.get('lab.cinema') !== '0';
 $('#lab-copycam').addEventListener('click', () => copy(cam ? `posición ${fmt(camPos(cam))}, mira a ${fmt(cam.target)}` : 'cámara del juego'));
 
 let drag = null;
@@ -411,6 +419,7 @@ if (new URLSearchParams(location.search).has('captura')) {
       // the broadcast view and its play-by-play (#87)
       $('#lab-broadcast').checked = !!o.broadcast;
       $('#lab-playlog').checked = o.log !== false;
+      $('#lab-cinema').checked = o.cinema !== false;
       pass = o.pass || 'color';
       // the guides go without the calls: they are added later from the color take
       document.body.classList.toggle('no-callouts', o.callouts === false || pass !== 'color');
