@@ -2126,7 +2126,7 @@ body:has(#modal.coin) #hud3d :is(.bottom-left, .actions, .ask, .autobar) { visib
   letter-spacing: .08em;
 }
 .cine-name { margin-top: calc(8 * var(--px)); font-size: calc(26 * var(--px)); font-weight: 700; color: var(--gold); }
-.cine-sub { margin-top: calc(4 * var(--px)); font-size: calc(15 * var(--px)); letter-spacing: .5em; color: var(--cream); opacity: .8; }
+.cine-sub { margin-top: calc(4 * var(--px)); font-size: calc(18 * var(--px)); letter-spacing: .28em; color: var(--cream); opacity: .8; }
 .cine-flash { position: absolute; inset: 0; background: #fff; opacity: 0; transition: opacity .35s ease-out; }
 .cine.flash .cine-flash { opacity: .75; transition: none; }
 /* during a cinematic the HUD keeps only what the player may need to act on */

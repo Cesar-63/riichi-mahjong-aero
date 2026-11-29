@@ -1,8 +1,10 @@
 // Cinematics over the 3D table: a few camera shots with a film's grammar
 // (close-ups, low angles, a crash zoom, cuts) for the dramatic moments of
 // a hand, played by world.js (playShots) while the game itself goes on.
-// For now the riichi declaration (#108): the player who declares raises the
-// tile over the table and slams it down sideways.
+// For now the riichi declaration (#108), only the dramatic ones (#110,
+// shared/drama.js: the player in last place, or anybody in all last): the
+// player who declares raises the tile over the table and slams it down
+// sideways.
 //
 //   1. their face, close, the camera pushing in (the 立直 card comes in);
 //   2. from low on the felt, looking up at the tile held high;
@@ -14,6 +16,9 @@
 // stops every clock meanwhile (TIMING.cinemaMs in server/handler.js), so it
 // never costs anybody their time.
 import { CHARACTERS, characterId } from '../shared/characters.js';
+
+// what the card says under the name: why this riichi is a big one
+const WHY = { last: 'RIICHI · VA ÚLTIMO', 'all-last': 'RIICHI · ÚLTIMA MANO' };
 
 const smooth = (u) => u * u * (3 - 2 * u);
 const easeOut = (u) => 1 - (1 - u) * (1 - u);
@@ -99,9 +104,10 @@ export function createCinema({ THREE, world, container }) {
   // lies in the pond; times (seconds from now): held (when the tile gets up
   // there), slam (when it comes down) and land; body / watcher: the
   // declarer's and a rival's { head, arm } (characters.body), or null.
-  // name, character: for the card. onLand: once the tile hits the table.
+  // name, character, drama ('last' or 'all-last'): for the card. onLand:
+  // once the tile hits the table.
   // onStop: when it ends, however.
-  function riichi({ P, obj, raise, landing, times, body, watcher, getHead, getWatcherHead, name, character, onLand, onStop }) {
+  function riichi({ P, obj, raise, landing, times, body, watcher, getHead, getWatcherHead, name, character, drama, onLand, onStop }) {
     stop();
     const { held, slam, land } = times;
     const shots = [];
@@ -154,6 +160,7 @@ export function createCinema({ THREE, world, container }) {
     img.src = id ? `img/personajes/${id}.png` : '';
     card.classList.toggle('no-face', !id);
     card.querySelector('.cine-name').textContent = (who && who.name) || name || '';
+    card.querySelector('.cine-sub').textContent = WHY[drama] || 'RIICHI';
     root.classList.add('on');
     later(80, () => root.classList.add('card'));
     later(Math.max(200, held * 1000 - 50), () => root.classList.remove('card'));

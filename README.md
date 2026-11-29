@@ -712,16 +712,27 @@ En la mesa:
   cámara mira su mano desde detrás de su asiento.
 - Entre jugadas respiran, miran su mano, levantan la vista hacia los demás y
   cada tanto hacen su gesto.
-- **Riichi**: quien declara levanta la ficha sobre la mesa, la muestra y la
-  golpea de lado en su río, mientras la cámara corta entre primeros planos
+- **Riichi** de quien va último, o de cualquiera en la última mano: quien
+  declara levanta la ficha sobre la mesa, la muestra y la golpea de lado en
+  su río, mientras la cámara corta entre primeros planos
   (ver [Cinemática de riichi](#cinemática-de-riichi)). Si eres tú, tu
   personaje aparece entero solo durante esa escena.
 
 ### Cinemática de riichi
 
-Al declarar riichi (un rival o tú), la mesa pasa unos 4 segundos a cámara
-de cine, con franjas negras y el cartel **立直** con el retrato y el nombre
-de quien declara:
+Solo los riichi dramáticos tienen cinemática:
+
+- los declara **quien va último** en ese momento (con los puntos que tenía
+  antes de poner el palito; en un empate va último el asiento posterior,
+  como en la tabla final);
+- o cualquiera los declara en **la última mano** de la partida (all last:
+  la cuarta mano de la última ronda, sus repeticiones con honba, y
+  cualquier mano de una extensión).
+
+La regla está en `public/js/shared/drama.js`, y el servidor y la mesa usan la
+misma. En esos riichi (de un rival o tuyos), la mesa pasa unos 4 segundos a
+cámara de cine, con franjas negras y el cartel **立直** con el retrato, el
+nombre de quien declara y el motivo (**Va último** o **Última mano**):
 
 1. **Su cara de cerca**, con la cámara acercándose.
 2. **Contrapicado** desde el paño: la ficha en alto y su cara mirándola.
@@ -732,11 +743,12 @@ de quien declara:
 Sin personajes en la mesa, las mismas tomas siguen a la ficha, y la última
 mira el río desde arriba. **El reloj de todos se detiene mientras dura**
 (también los bots esperan): el servidor congela los turnos 5 segundos al
-declararse el riichi (`CINEMA_SECONDS`), y el turno siguiente, o la
+declararse uno de esos riichi (`CINEMA_SECONDS`; los demás riichi no
+detienen nada), y el turno siguiente, o la
 decisión de hacer ron, empieza entera al terminar. Un clic en la mesa la
 salta, un ron la corta, y se apaga en **Configuración**. Las tomas están en
-`public/js/three3d/cinema.js`; las escenas **Riichi y ron de un rival** y
-**Tu riichi** del laboratorio la muestran (casilla **Cinemática de
+`public/js/three3d/cinema.js`; las escenas **Riichi y ron de un rival** (va
+último) y **Tu riichi en la última mano** del laboratorio la muestran (casilla **Cinemática de
 riichi**, con la cámara del juego).
 
 Todo el movimiento está hecho por código (`public/js/three3d/characters.js`):
@@ -821,7 +833,7 @@ producción.
 
 Variables opcionales: `TURN_SECONDS` (5), `BANK_SECONDS` (10),
 `RESULT_SECONDS` (20, tiempo para cerrar la pantalla de resultado; cuenta desde que termina la mano, antes de la revelación y el pago con palitos),
-`CINEMA_SECONDS` (5, pausa de todos los relojes tras declararse un riichi, para su cinemática; 0 la quita).
+`CINEMA_SECONDS` (5, pausa de todos los relojes tras un riichi con cinemática, el de quien va último o cualquiera en la última mano; 0 la quita).
 
 ### Costo aproximado
 
@@ -852,7 +864,7 @@ mesa 3D real para mirar las animaciones de cerca y afinarlas:
 
 - **Escenas**: inicio de mano (revolver, muros, dados, reparto), robos y
   descartes (con 3 honba y 2 depósitos de riichi), pon de un rival, tu pon y tu chi, riichi y ron de un rival, tu
-  riichi (los dos con su cinemática), tu tsumo, tu tsumo con tres kan, empate, kan y muro muerto, doble ron, racha
+  riichi en la última mano (los dos con su cinemática), tu tsumo, tu tsumo con tres kan, empate, kan y muro muerto, doble ron, racha
   (cielo, mar y fuego, con el brillo de las manos), y el modo Washizu (el
   inicio de mano con el agujero, una mano con fichas de vidrio, y riichi y
   ron con los ura saliendo del agujero), y el duelo de sangre (600 cc, 1200 cc
@@ -948,7 +960,7 @@ public/models/personajes/  Personajes de la mesa (glTF con esqueleto)
 public/img/personajes/   Retratos de los personajes para el lobby
 scripts/personajes/      Arma los personajes (build.py) y sus retratos (retratos.mjs)
 public/img/              Dibujos SVG del salón (lámpara, luz, humo, pared, marco, pizarra, tiza, papel arrugado, huella, chincheta)
-public/js/shared/        Modelo de fichas, lista de personajes, niveles de la racha (streak.js), reglas del duelo de sangre (blood.js) y registro de jugadas de la vista de transmisión (playlog.js)
+public/js/shared/        Modelo de fichas, lista de personajes, niveles de la racha (streak.js), reglas del duelo de sangre (blood.js) y registro de jugadas de la vista de transmisión (playlog.js) y qué riichi tienen cinemática (drama.js)
 public/js/blood-ui.js    Duelo de sangre en pantalla: opción, medidor, moneda, efectos
 public/js/three3d/       Mesa 3D (three.js); tuning.js: velocidades, tiempos y luz; climate.js: climas de la racha; hallucinate.js: alucinaciones del duelo de sangre; bloodmachine.js: sus máquinas de sangre; payments.js: pago con palitos (física); sticks.js: palitos del cajón y quién le paga a quién
 public/lab.html          Laboratorio de animaciones (js/lab.js, lab/scenarios.json)

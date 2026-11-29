@@ -17,6 +17,7 @@ import { TUNING } from './tuning.js';
 import { createPayments, loadPhysics } from './payments.js';
 import { CLIMATES } from './climate.js';
 import { climateOf } from '../shared/streak.js';
+import { riichiDramaInView } from '../shared/drama.js';
 import { STICK, trayScore, carriedDeposits, paymentFlows, TRAY_W, TRAY_WALL, trayOrder, trayCompartments, compartmentAt, moveGroup, snapToTray, trayLayout } from './sticks.js';
 import { deadSlot, tileType, isAka, doraFromIndicator } from '../shared/tiles.js';
 
@@ -1477,7 +1478,8 @@ export function createTable3D(container, { onPick, signal } = {}) {
   // the view before this one (null: the first, a reload or joining a
   // table: nothing it shows is new)
   let seenBefore = null;
-  // the riichi tile that has just been discarded, if any: { abs, r, key }.
+  // the riichi tile that has just been discarded, if it gets the cinematic
+  // (only the dramatic ones, #110: shared/drama.js): { abs, r, key, drama }.
   // Read from the pond, not the events: my own riichi shows (predicted)
   // before the server's answer brings its event.
   function newRiichi(v, rel) {
@@ -1487,7 +1489,9 @@ export function createTable3D(container, { onPick, signal } = {}) {
       const key = `t${d.tile}`;
       const o = objects.get(key);
       // (a glass tile seen in the hand is already on the table: it is the one that goes)
-      if (!o || o.flags.hand) return { abs, r: rel(abs), key };
+      if (o && !o.flags.hand) continue;
+      const drama = riichiDramaInView(v, abs);
+      return drama ? { abs, r: rel(abs), key, drama } : null;
     }
     return null;
   }
@@ -1504,7 +1508,7 @@ export function createTable3D(container, { onPick, signal } = {}) {
     const s = toSeat(any.r, any.b.shoulder);
     return seatP(r)(s.x, s.y + any.b.arm * 0.88, s.z - any.b.arm * 0.22);
   }
-  function startRiichi(v, { abs, r, key }) {
+  function startRiichi(v, { abs, r, key, drama }) {
     const o = objects.get(key);
     if (!o || !o.path) return;
     const P = seatP(r);
@@ -1563,6 +1567,7 @@ export function createTable3D(container, { onPick, signal } = {}) {
       watcher: watcherRel !== undefined ? characters.body(watcherRel) : null,
       getWatcherHead: () => characters.body(watcherRel).head,
       name: p.name,
+      drama,
       character: characters.visible() ? p.character || (fallbackCast && fallbackCast[r]) : null,
       onStop: () => {
         if (!selfShown) return;

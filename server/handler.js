@@ -4,6 +4,7 @@ import { Game } from './engine/game.js';
 import { botAction, LEVELS } from './engine/bot.js';
 import { CHARACTERS, characterId, isCharacter, fillCharacters } from '../public/js/shared/characters.js';
 import { BLOOD_MODES } from '../public/js/shared/blood.js';
+import { riichiDrama } from '../public/js/shared/drama.js';
 
 const env = (typeof process !== 'undefined' && process.env) || {};
 export const TIMING = {
@@ -452,12 +453,22 @@ function afterChange(room, g, now) {
     room.requests = {}; // tile ids are reused every hand
     room.noRiichi = {}; // "no riichi" is for one hand
   }
-  // a riichi just declared: nobody's clock runs (bots included) while its
-  // cinematic plays
+  // a dramatic riichi just declared (shared/drama.js: by the player in last
+  // place, or by anybody in all last): nobody's clock runs (bots included)
+  // while its cinematic plays
   const riichi = s.events.findLast((e) => e.type === 'riichi');
   if (riichi && riichi.id > (room.clock.cinemaSeq || 0)) {
     room.clock.cinemaSeq = riichi.id;
-    room.clock.cinemaUntil = now + TIMING.cinemaMs;
+    const drama = riichiDrama({
+      seat: riichi.seat,
+      scores: s.players.map((p) => p.score),
+      paid: !!s.k.riichi[riichi.seat],
+      round: s.round,
+      kyokuNum: s.kyokuNum,
+      rounds: s.config.rounds,
+      dead: (s.blood && s.blood.dead) || [],
+    });
+    if (drama) room.clock.cinemaUntil = now + TIMING.cinemaMs;
   }
   if (s.phase === 'end') {
     room.status = 'finished';
