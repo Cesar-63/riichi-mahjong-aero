@@ -1514,9 +1514,11 @@ export function createTable3D(container, { onPick, signal } = {}) {
     o.obj.position.copy(from.p);
     o.obj.quaternion.copy(from.q);
     const raise = raisePoint(r);
-    // standing as in a rival's hand (its face away from its owner, to the
-    // middle of the table), tipped back a little, up to the low camera
-    const shown = qSeat[r].clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.3));
+    // standing, turned round so its face is to the middle of the table (a
+    // standing tile of place() faces its owner), tipped a little forward,
+    // down to the low camera
+    const shown = qSeat[r].clone().multiply(new THREE.Quaternion().setFromAxisAngle(Y_AXIS, Math.PI))
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.3));
     const lift = from.p.clone().add(P(0, 2.2, -1.2));
     const above = to.p.clone().add(new THREE.Vector3(0, 1.6, 0));
     // a path measured in seconds (speed 1): up, up high, held, down hard
