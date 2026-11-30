@@ -289,6 +289,64 @@ test('deal animation pause: no clocks or bots run until it ends', async () => {
   assert.ok(after.events.length > startEvents || after.wallLeft < first.wallLeft, 'play resumes');
 });
 
+test('riichi cinematic pause: only for a dramatic riichi, and no clocks or bots run while it plays', async () => {
+  const { TIMING } = await import('../server/handler.js');
+  const { riichiDramaInView } = await import('../public/js/shared/drama.js');
+  globalThis.__mjStore = new Map();
+  const store = createStore({});
+  let now = 70_000_000;
+  const me = tokens[0];
+  const lastId = (gv) => Math.max(0, ...gv.events.map((e) => e.id));
+  let found = null;
+  let call = null;
+  let plain = 0; // riichi seen without the pause
+  // games against bots until a riichi by the player in last place, or in all last
+  for (let game = 0; game < 12 && !found; game++) {
+    const room = `bots-cinema-${game}`;
+    call = async (body) => (await handle({ room, ...body }, store, now)).body;
+    await call({ op: 'join', token: me, name: 'Yo', hb: true });
+    const seen = new Set();
+    for (let step = 0; step < 20000 && !found; step++) {
+      now += 300;
+      const v = await call({ op: 'poll', token: me, hb: step % 5 === 0 });
+      if (v.status !== 'playing') break;
+      const gv = v.game;
+      const r = gv.events.findLast((e) => e.type === 'riichi');
+      // a riichi seen while it is still the latest thing that happened
+      if (r && r.id === lastId(gv) && !seen.has(r.id)) {
+        seen.add(r.id);
+        const drama = riichiDramaInView(gv, r.seat);
+        assert.equal(!!gv.cinema, !!drama, `the pause goes with the rule (${drama})`);
+        if (drama) {
+          found = gv;
+          break;
+        }
+        plain++;
+      }
+      if (gv.phase === 'result') {
+        if (!gv.result.ready[gv.seat]) await call({ op: 'act', token: me, action: { type: 'ok' } });
+      } else if (gv.options && gv.options.kind === 'turn') {
+        await call({ op: 'act', token: me, action: { type: 'discard', tile: gv.drawn ?? gv.options.discard[0] } });
+      } else if (gv.options) {
+        await call({ op: 'act', token: me, action: { type: 'pass' } });
+      }
+    }
+  }
+  assert.ok(found, 'a bot declared a dramatic riichi');
+  assert.ok(found.cinema.left > 0 && found.cinema.left <= TIMING.cinemaMs);
+  const until = now + found.cinema.left;
+  // nothing happens until the cinematic is over, and no clock runs before it ends
+  now = until - 50;
+  const during = (await call({ op: 'poll', token: me, hb: true })).game;
+  assert.equal(lastId(during), lastId(found), 'nothing happens during the cinematic');
+  assert.ok(during.cinema && during.cinema.left > 0);
+  if (during.clock) assert.ok(during.clock.start >= until, 'my clock starts after the cinematic');
+  now = until + TIMING.botMs + TIMING.turnMs + TIMING.bankMs + 2000;
+  const after = (await call({ op: 'poll', token: me, hb: true })).game;
+  assert.equal(after.cinema, null);
+  assert.ok(lastId(after) > lastId(found) || after.wallLeft < found.wallLeft, 'play resumes');
+});
+
 test('fill with bots: the host starts now and bots take the empty seats', async () => {
   globalThis.__mjStore = new Map();
   const store = createStore({});

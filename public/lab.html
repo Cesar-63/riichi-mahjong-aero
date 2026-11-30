@@ -42,6 +42,7 @@
     body { overflow: hidden; }
     #lab-stage { position: fixed; left: 0; top: 0; bottom: 0; right: 360px; }
     #lab-stage .callouts { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+    #lab-stage.cinema .callouts { visibility: hidden; }
     #lab-panel {
       position: fixed;
       top: 0;
@@ -170,6 +171,9 @@
     <div class="lab-row">
       <label class="check" title="Los cuatro personajes en la mesa, también el tuyo, y las cuatro manos abiertas"><input type="checkbox" id="lab-broadcast"> Vista de transmisión</label>
       <label class="check" title="Quién descarta, llama, declara riichi y gana, sobre la imagen"><input type="checkbox" id="lab-playlog" checked> Registro de jugadas</label>
+    </div>
+    <div class="lab-row">
+      <label class="check" title="Al declarar riichi: primeros planos, la ficha en alto y el golpe (solo con la cámara del juego; una cámara libre la tapa)"><input type="checkbox" id="lab-cinema" checked> Cinemática de riichi</label>
     </div>
     <div id="lab-cam"></div>
 

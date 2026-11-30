@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { isAllLast, lastPlace, riichiDrama, riichiDramaInView } from '../public/js/shared/drama.js';
+
+test('all last: the last hand of the last round, and every hand of an extension', () => {
+  // East only (tonpuusen)
+  assert.equal(isAllLast({ round: 0, kyokuNum: 2, rounds: 1 }), false);
+  assert.equal(isAllLast({ round: 0, kyokuNum: 3, rounds: 1 }), true);
+  assert.equal(isAllLast({ round: 1, kyokuNum: 0, rounds: 1 }), true, 'an extension: any hand can end the game');
+  // East and South (hanchan)
+  assert.equal(isAllLast({ round: 0, kyokuNum: 3, rounds: 2 }), false);
+  assert.equal(isAllLast({ round: 1, kyokuNum: 3, rounds: 2 }), true);
+});
+
+test('last place: points, then the seat order on a tie, the dead of a blood duel last', () => {
+  assert.equal(lastPlace([25000, 18000, 30000, 27000]), 1);
+  assert.equal(lastPlace([25000, 25000, 25000, 25000]), 3, 'all even: the last seat');
+  assert.equal(lastPlace([20000, 30000, 20000, 30000]), 2);
+  assert.equal(lastPlace([10000, 30000, 20000, 40000], [3]), 3);
+});
+
+test('a riichi is dramatic when its player is last, or in all last', () => {
+  const east1 = { round: 0, kyokuNum: 0, rounds: 1 };
+  assert.equal(riichiDrama({ ...east1, seat: 1, scores: [25000, 18000, 30000, 27000] }), 'last');
+  assert.equal(riichiDrama({ ...east1, seat: 0, scores: [25000, 18000, 30000, 27000] }), null);
+  // the declarer's 1000 already on the table count back: last before declaring, not because of it
+  assert.equal(riichiDrama({ ...east1, seat: 0, scores: [24000, 24500, 26000, 25500], paid: true }), null);
+  assert.equal(riichiDrama({ ...east1, seat: 0, scores: [24000, 24500, 26000, 25500], paid: false }), 'last');
+  // all last: anybody, the leader too
+  assert.equal(riichiDrama({ round: 0, kyokuNum: 3, rounds: 1, seat: 2, scores: [25000, 18000, 40000, 17000] }), 'all-last');
+});
+
+test('the same from a view of the table', () => {
+  const v = {
+    round: 0,
+    kyokuNum: 1,
+    config: { rounds: 1 },
+    blood: null,
+    players: [{ score: 30000, riichi: false }, { score: 21000, riichi: true }, { score: 25000, riichi: false }, { score: 23000, riichi: false }],
+  };
+  // seat 1 paid its stick: 22000 before declaring, still last
+  assert.equal(riichiDramaInView(v, 1), 'last');
+  assert.equal(riichiDramaInView(v, 2), null);
+  assert.equal(riichiDramaInView({ ...v, kyokuNum: 3 }, 2), 'all-last');
+});

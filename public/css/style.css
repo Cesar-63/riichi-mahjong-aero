@@ -2093,3 +2093,41 @@ body:has(#modal.coin) #hud3d :is(.bottom-left, .actions, .ask, .autobar) { visib
   #hud3d .roundinfo .bm.mine .bm-tank { height: 64px; min-height: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .bm-fill, .bm.filling .bm-stream { animation: none; } }
+
+/* ------------------------------------------------ riichi cinematic (#108)
+   Over the 3D table (cinema.js), under the HUD: black bars, the 立直 card
+   with the declarer's portrait, and a white flash when the tile hits. */
+.cine { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
+.cine-bar { position: absolute; left: 0; right: 0; height: 12%; background: #000; transition: transform .28s ease; }
+.cine-bar.top { top: 0; transform: translateY(-101%); }
+.cine-bar.bottom { bottom: 0; transform: translateY(101%); }
+.cine.on .cine-bar { transform: none; }
+.cine-card {
+  position: absolute; left: 0; top: 50%;
+  display: flex; align-items: center; gap: calc(18 * var(--px));
+  padding: calc(10 * var(--px)) calc(70 * var(--px)) calc(10 * var(--px)) calc(40 * var(--px));
+  background: linear-gradient(100deg, rgba(10, 6, 4, .92) 60%, rgba(10, 6, 4, 0));
+  border-top: calc(3 * var(--px)) solid var(--seal-red);
+  border-bottom: calc(3 * var(--px)) solid var(--seal-red);
+  transform: translate(-105%, -50%) skewX(-12deg);
+  transition: transform .3s cubic-bezier(.2, .9, .25, 1.15), opacity .25s;
+  opacity: 0;
+}
+.cine.card .cine-card { transform: translate(0, -50%) skewX(-12deg); opacity: 1; }
+.cine-card img {
+  width: calc(120 * var(--px)); height: calc(120 * var(--px)); object-fit: cover;
+  transform: skewX(12deg); border: calc(3 * var(--px)) solid var(--gold); background: #000;
+}
+.cine-card.no-face img { display: none; }
+.cine-text { display: flex; flex-direction: column; transform: skewX(12deg); line-height: 1; }
+.cine-kanji {
+  font-family: var(--f-mincho); font-weight: 800; font-size: calc(96 * var(--px));
+  color: #fff2d6; text-shadow: 0 0 calc(18 * var(--px)) rgba(200, 34, 42, .9), calc(4 * var(--px)) calc(4 * var(--px)) 0 var(--seal-red);
+  letter-spacing: .08em;
+}
+.cine-name { margin-top: calc(8 * var(--px)); font-size: calc(26 * var(--px)); font-weight: 700; color: var(--gold); }
+.cine-sub { margin-top: calc(4 * var(--px)); font-size: calc(18 * var(--px)); letter-spacing: .28em; color: var(--cream); opacity: .8; }
+.cine-flash { position: absolute; inset: 0; background: #fff; opacity: 0; transition: opacity .35s ease-out; }
+.cine.flash .cine-flash { opacity: .75; transition: none; }
+/* during a cinematic the HUD keeps only what the player may need to act on */
+#hud3d.cinema :is(.band, .portraits, .roundinfo, .callouts, .autobar, .cat-bubble) { visibility: hidden; }

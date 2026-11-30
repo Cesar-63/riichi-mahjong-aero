@@ -80,7 +80,7 @@ const state = {
   lastHb: 0,
   busy: false,
   leftFinished: false,
-  ui: { partnerOpen: store.get('mj.partnerOpen') !== '0', riichiMode: false, kanSelect: false, chiSelect: false, ponSelect: false, lastEvent: null, autoSort: store.get('mj.autoSort') !== '0', autoWin: false, noCalls: false, autoTsumogiri: false, oneClick: store.get('mj.oneClick') === '1', viewByKey: store.get('mj.viewByKey') === '1', viewKey: store.get('mj.viewKey') || 'KeyV', dblTsumo: store.get('mj.dblTsumo') === '1', rightTsumo: store.get('mj.rightTsumo') === '1', characters: store.get('mj.characters') === '1', bloodFx: store.get('mj.bloodFx') !== '0', optKey: '' },
+  ui: { partnerOpen: store.get('mj.partnerOpen') !== '0', riichiMode: false, kanSelect: false, chiSelect: false, ponSelect: false, lastEvent: null, autoSort: store.get('mj.autoSort') !== '0', autoWin: false, noCalls: false, autoTsumogiri: false, oneClick: store.get('mj.oneClick') === '1', viewByKey: store.get('mj.viewByKey') === '1', viewKey: store.get('mj.viewKey') || 'KeyV', dblTsumo: store.get('mj.dblTsumo') === '1', rightTsumo: store.get('mj.rightTsumo') === '1', characters: store.get('mj.characters') === '1', bloodFx: store.get('mj.bloodFx') !== '0', cinema: store.get('mj.cinema') !== '0', optKey: '' },
 };
 
 async function api(op, extra = {}) {
@@ -419,6 +419,9 @@ function ensure3d() {
       t.setOneClick(state.ui.oneClick);
       t.setViewByKey(state.ui.viewByKey);
       t.setAutoSort(state.ui.autoSort);
+      t.setCinema(state.ui.cinema && !reducedMotion());
+      // during a cinematic the HUD keeps only what is needed to act
+      t.onCinema((on) => $('#hud3d').classList.toggle('cinema', on));
       t.onIntro(({ active }) => {
         // a new hand: nothing of the last one's reveal stays on screen
         if (active) hideDoraBanner();
@@ -677,7 +680,9 @@ function tick() {
     els.forEach((e) => { e.textContent = '∞'; e.classList.remove('low'); });
     return;
   }
-  const now = Date.now() + state.clockOffset;
+  // (a clock that has not started yet, during the deal or a riichi's
+  // cinematic, shows its whole time)
+  const now = Math.max(Date.now() + state.clockOffset, c.start);
   const left = Math.max(0, c.deadline - now);
   let text;
   if (v.phase === 'result') text = `${Math.ceil(left / 1000)}s`;
@@ -863,6 +868,14 @@ $('#s-bloodfx').addEventListener('change', (e) => {
   state.ui.bloodFx = e.target.checked;
   store.set('mj.bloodFx', state.ui.bloodFx ? '1' : '0');
   if (state.view) showGame(state.view);
+});
+
+// the riichi cinematic (#108): on by default, never with reduced motion
+$('#s-cinema').checked = state.ui.cinema;
+$('#s-cinema').addEventListener('change', (e) => {
+  state.ui.cinema = e.target.checked;
+  store.set('mj.cinema', state.ui.cinema ? '1' : '0');
+  if (table3d) table3d.then((t) => t.setCinema(state.ui.cinema && !reducedMotion()));
 });
 
 $('#oneclick').checked = state.ui.oneClick;

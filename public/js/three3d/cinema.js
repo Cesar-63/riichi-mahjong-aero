@@ -1,0 +1,185 @@
+// Cinematics over the 3D table: a few camera shots with a film's grammar
+// (close-ups, low angles, a crash zoom, cuts) for the dramatic moments of
+// a hand, played by world.js (playShots) while the game itself goes on.
+// For now the riichi declaration (#108), only the dramatic ones (#110,
+// shared/drama.js: the player in last place, or anybody in all last): the
+// player who declares raises the tile over the table and slams it down
+// sideways.
+//
+//   1. their face, close, the camera pushing in (the 立直 card comes in);
+//   2. from low on the felt, looking up at the tile held high;
+//   3. down at the felt beside the pond, a crash zoom: the slam, the camera
+//      trembles and the screen flashes;
+//   4. a rival watching (or, without characters, the pond from above).
+//
+// Without characters at the table the same shots follow the tile. The server
+// stops every clock meanwhile (TIMING.cinemaMs in server/handler.js), so it
+// never costs anybody their time.
+import { CHARACTERS, characterId } from '../shared/characters.js';
+
+// what the card says under the name: why this riichi is a big one
+const WHY = { last: 'RIICHI · VA ÚLTIMO', 'all-last': 'RIICHI · ÚLTIMA MANO' };
+
+const smooth = (u) => u * u * (3 - 2 * u);
+const easeOut = (u) => 1 - (1 - u) * (1 - u);
+const lerp = (a, b, u) => a + (b - a) * u;
+
+export function createCinema({ THREE, world, container }) {
+  const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+
+  // ------------------------------------------------------------- the DOM
+  // black bars, the title card and the flash, over the canvas (under the HUD)
+  const root = document.createElement('div');
+  root.className = 'cine';
+  root.innerHTML = `
+    <div class="cine-bar top"></div><div class="cine-bar bottom"></div>
+    <div class="cine-card"><img alt=""><div class="cine-text"><b class="cine-kanji">立直</b><span class="cine-name"></span><span class="cine-sub">RIICHI</span></div></div>
+    <div class="cine-flash"></div>`;
+  container.appendChild(root);
+  const card = root.querySelector('.cine-card');
+  const img = card.querySelector('img');
+  const flash = root.querySelector('.cine-flash');
+
+  // what is playing: { t, cues, onStop }. Cues ({ at, f }, in seconds)
+  // follow the table's clock (the lab's too: pause, slow motion, capture).
+  let playing = null;
+  const listeners = [];
+  const announce = (on) => listeners.forEach((f) => f(on));
+  const later = (ms, f) => playing.cues.push({ at: ms / 1000, f });
+  world.onTick((dt) => {
+    if (!playing) return;
+    const p = playing;
+    p.t += dt;
+    for (const c of p.cues.filter((x) => x.at <= p.t)) {
+      p.cues.splice(p.cues.indexOf(c), 1);
+      c.f();
+      if (playing !== p) return;
+    }
+  });
+
+  function stop() {
+    if (!playing) return;
+    const { onStop } = playing;
+    playing = null;
+    world.stopShots();
+    root.classList.remove('on', 'card', 'flash');
+    if (onStop) onStop();
+    announce(false);
+  }
+  // a click on the table skips it
+  container.addEventListener('pointerdown', () => { if (playing) stop(); }, { capture: true, signal: world.signal });
+
+  // ------------------------------------------------------------ shots
+  // A close-up of a head (a world point) from the table's side: the camera
+  // stands between the head and the middle of the table (never past it,
+  // inside somebody across), pushing in: the picture goes from `far` to
+  // `near` arm lengths high, the field of view making up for the distance.
+  function faceShot(dur, getHead, arm, { far = 1.25, near = 1, roll = -0.1, side = 0.25 } = {}) {
+    let head = null;
+    let dir = null;
+    let right = null;
+    return {
+      dur,
+      frame(u) {
+        if (!head) {
+          head = getHead().clone();
+          dir = V(-head.x, 0, -head.z).normalize(); // towards the middle
+          right = V(0, 1, 0).cross(dir).normalize();
+        }
+        // it follows the head, gently (it moves; the player's own may still be loading)
+        head.lerp(getHead(), 0.12);
+        const high = lerp(far, near, smooth(u)) * arm;
+        const d = Math.min(2.2 * arm, Math.hypot(head.x, head.z) * 0.8) * lerp(1, 0.9, smooth(u));
+        const fov = THREE.MathUtils.radToDeg(2 * Math.atan(high / (2 * d)));
+        // (the head bone starts at the neck: the face is a little above it)
+        const pos = head.clone().addScaledVector(dir, d).addScaledVector(right, side * d * 0.4).add(V(0, 0.12 * arm, 0));
+        return { pos, target: head.clone().add(V(0, 0.22 * arm, 0)), fov, roll: roll * (0.7 + 0.3 * u) };
+      },
+    };
+  }
+
+  // The riichi. P(x, y, z): a point in the declarer's own frame (x to their
+  // right, y up, z towards them; table3d's place()). obj: the tile (on its
+  // way: up, held, slammed); raise: where it is held up; landing: where it
+  // lies in the pond; times (seconds from now): held (when the tile gets up
+  // there), slam (when it comes down) and land; body / watcher: the
+  // declarer's and a rival's { head, arm } (characters.body), or null.
+  // name, character, drama ('last' or 'all-last'): for the card. onLand:
+  // once the tile hits the table.
+  // onStop: when it ends, however.
+  function riichi({ P, obj, raise, landing, times, body, watcher, getHead, getWatcherHead, name, character, drama, onLand, onStop }) {
+    stop();
+    const { held, slam, land } = times;
+    const shots = [];
+    const tile = () => obj.position;
+    // 1. the face (or the tile going up)
+    if (body) shots.push(faceShot(held, getHead, body.arm));
+    else {
+      shots.push({
+        dur: held,
+        frame: (u) => ({ pos: P(lerp(-3.2, -2.4, smooth(u)), lerp(0.9, 1.4, u), lerp(5, 7.5, smooth(u))), target: tile().clone(), fov: 38, roll: 0.12 }),
+      });
+    }
+    // 2. from low on the felt, looking up at the tile held high (and the face behind it)
+    shots.push({
+      dur: slam - held,
+      frame(u) {
+        const target = body ? raise.clone().lerp(getHead(), 0.35) : tile().clone();
+        // (in front of the declarer's wall, not behind it)
+        // (without characters, higher: the felt behind the tile, not the dark)
+        const pos = body ? P(lerp(-4, -5.5, smooth(u)), lerp(3, 3.4, u), lerp(2.5, 2, smooth(u))) : P(lerp(-4.5, -6, smooth(u)), lerp(6.5, 7, u), lerp(1, 0, smooth(u)));
+        return { pos, target, fov: lerp(50, 44, u), roll: lerp(0.18, 0.24, u) };
+      },
+    });
+    // 3. the slam: low beside the pond, a crash zoom onto where it lands
+    const after = 0.75;
+    const lp = landing.clone();
+    shots.push({
+      dur: land - slam + after,
+      frame(u) {
+        const z = easeOut(Math.min(1, u * 4));
+        const pos = P(lerp(7.5, 6.5, z), 2.2, lerp(3.6, 4, z)).add(lp);
+        return { pos, target: lp.clone().add(V(0, 0.3, 0)), fov: lerp(52, 32, z), roll: 0.1 };
+      },
+    });
+    // 4. somebody watching, or the pond from above
+    if (watcher) shots.push(faceShot(1.0, getWatcherHead, watcher.arm, { far: 1.2, near: 1, roll: 0.07, side: -0.2 }));
+    else {
+      shots.push({
+        dur: 1.0,
+        frame: (u) => ({ pos: P(lerp(-2, 2, smooth(u)), lerp(15, 19, smooth(u)), lerp(10, 14, smooth(u))), target: lp.clone(), fov: 36, roll: lerp(0.08, 0, u) }),
+      });
+    }
+
+    playing = { t: 0, cues: [], onStop };
+    world.playShots(shots, { onEnd: stop });
+    announce(true);
+    // the bars come in, then the card, which leaves before the slam
+    const id = character ? characterId(character) : null;
+    const who = id && CHARACTERS.find((c) => c.id === id);
+    img.src = id ? `img/personajes/${id}.png` : '';
+    card.classList.toggle('no-face', !id);
+    card.querySelector('.cine-name').textContent = (who && who.name) || name || '';
+    card.querySelector('.cine-sub').textContent = WHY[drama] || 'RIICHI';
+    root.classList.add('on');
+    later(80, () => root.classList.add('card'));
+    later(Math.max(200, held * 1000 - 50), () => root.classList.remove('card'));
+    later(land * 1000, () => {
+      world.shake(0.55);
+      root.classList.add('flash');
+      later(160, () => root.classList.remove('flash'));
+      if (onLand) onLand();
+    });
+    // (the black bars leave a moment before the camera goes back)
+    const total = shots.reduce((t, s) => t + s.dur, 0);
+    later(total * 1000 - 250, () => root.classList.remove('on'));
+  }
+
+  return {
+    riichi,
+    stop,
+    active: () => !!playing,
+    // listeners hear true when a cinematic starts and false when it ends
+    onChange: (f) => listeners.push(f),
+  };
+}

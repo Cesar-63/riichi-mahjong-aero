@@ -12,10 +12,12 @@ import { createHand3D } from './hand3d.js';
 import { createHallucinations } from './hallucinate.js';
 import { createBloodMachines } from './bloodmachine.js';
 import { createTableCat } from './tablecat.js';
+import { createCinema } from './cinema.js';
 import { TUNING } from './tuning.js';
 import { createPayments, loadPhysics } from './payments.js';
 import { CLIMATES } from './climate.js';
 import { climateOf } from '../shared/streak.js';
+import { riichiDramaInView } from '../shared/drama.js';
 import { STICK, trayScore, carriedDeposits, paymentFlows, TRAY_W, TRAY_WALL, trayOrder, trayCompartments, compartmentAt, moveGroup, snapToTray, trayLayout } from './sticks.js';
 import { deadSlot, tileType, isAka, doraFromIndicator } from '../shared/tiles.js';
 
@@ -214,6 +216,16 @@ export function createTable3D(container, { onPick, signal } = {}) {
     while (i < path.lens.length - 1 && path.lens[i] < s) i++;
     const seg = path.lens[i] - path.lens[i - 1];
     obj.position.lerpVectors(path.pts[i - 1], path.pts[i], seg > 0 ? (s - path.lens[i - 1]) / seg : 1);
+    // a path that turns more than once (the riichi tile, held up): its turns
+    // as keys { s, q } along it
+    if (path.qk) {
+      let k = 1;
+      while (k < path.qk.length - 1 && path.qk[k].s < s) k++;
+      const a = path.qk[k - 1];
+      const b = path.qk[k];
+      obj.quaternion.slerpQuaternions(a.q, b.q, b.s > a.s ? ease((s - a.s) / (b.s - a.s)) : 1);
+      return;
+    }
     const span = path.t1 - path.t0;
     const f = span > 0 ? Math.max(0, Math.min(1, (s - path.t0) / span)) : 1;
     obj.quaternion.slerpQuaternions(path.q0, path.q1, f);
@@ -1426,7 +1438,10 @@ export function createTable3D(container, { onPick, signal } = {}) {
       });
     });
 
+    // a riichi just declared (its tile is leaving the hand now): the cinematic
+    const riichiNow = cinemaOn && seenBefore && sameHand(seenBefore, v) && v.phase !== 'result' ? newRiichi(v, rel) : null;
     sync(desired, spawns, calls);
+    if (riichiNow) startRiichi(v, riichiNow);
     syncSticks(v, rel);
     syncRestDice(v);
     syncDeposits(v);
@@ -1449,6 +1464,118 @@ export function createTable3D(container, { onPick, signal } = {}) {
   }
 
   let lastView = null;
+
+  // ------------------------------------------------------ riichi cinematic
+  // (#108, cinema.js) The tile goes up in the declarer's hand, is held over
+  // the table, shown, and slammed down sideways into the pond, while the
+  // camera cuts between close-ups. Seconds: the wait before it sets off
+  // (the card comes in), up from the hand, up over the table, held, down.
+  const RIICHI = { wait: 0.35, lift: 0.3, raise: 0.5, hold: 1.05, slam: 0.13 };
+  const cinema = createCinema({ THREE, world, container });
+  let cinemaOn = true;
+  let selfShown = false; // the player's own character made whole for their riichi
+  const sameHand = (a, b) => a.round === b.round && a.kyokuNum === b.kyokuNum && a.honba === b.honba;
+  // the view before this one (null: the first, a reload or joining a
+  // table: nothing it shows is new)
+  let seenBefore = null;
+  // the riichi tile that has just been discarded, if it gets the cinematic
+  // (only the dramatic ones, #110: shared/drama.js): { abs, r, key, drama }.
+  // Read from the pond, not the events: my own riichi shows (predicted)
+  // before the server's answer brings its event.
+  function newRiichi(v, rel) {
+    for (const [abs, p] of v.players.entries()) {
+      const d = p.discards[p.discards.length - 1];
+      if (!d || !d.riichi || d.called) continue;
+      const key = `t${d.tile}`;
+      const o = objects.get(key);
+      // (a glass tile seen in the hand is already on the table: it is the one that goes)
+      if (o && !o.flags.hand) continue;
+      const drama = riichiDramaInView(v, abs);
+      return drama ? { abs, r: rel(abs), key, drama } : null;
+    }
+    return null;
+  }
+  // in the declarer's own frame, as place() but a point
+  const seatP = (r) => (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(qSeat[r]);
+  const toSeat = (r, w) => w.clone().applyQuaternion(qSeat[r].clone().invert());
+  // where a seated character holds a tile up: over the right shoulder,
+  // almost at arm's length, a little towards the table. Without one (or
+  // for the player's own, not yet loaded: as a rival would) a fixed point.
+  function raisePoint(r) {
+    const own = characters.body(r);
+    const any = own ? { b: own, r } : [1, 2, 3].map((x) => ({ b: characters.body(x), r: x })).find((x) => x.b);
+    if (!any) return seatP(r)(2.5, 4.5, 10.5);
+    const s = toSeat(any.r, any.b.shoulder);
+    return seatP(r)(s.x, s.y + any.b.arm * 0.88, s.z - any.b.arm * 0.22);
+  }
+  function startRiichi(v, { abs, r, key, drama }) {
+    const o = objects.get(key);
+    if (!o || !o.path) return;
+    const P = seatP(r);
+    const to = o.target;
+    // my own tile comes from my (unseen) hand row, not from under the screen
+    const from = r === 0 ? place(0, 2.5, H / 2, fzo(95), 'stand') : { p: o.obj.position.clone(), q: o.obj.quaternion.clone() };
+    o.obj.position.copy(from.p);
+    o.obj.quaternion.copy(from.q);
+    const raise = raisePoint(r);
+    // standing, turned round so its face is to the middle of the table (a
+    // standing tile of place() faces its owner), tipped a little forward,
+    // down to the low camera
+    const shown = qSeat[r].clone().multiply(new THREE.Quaternion().setFromAxisAngle(Y_AXIS, Math.PI))
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.3));
+    const lift = from.p.clone().add(P(0, 2.2, -1.2));
+    const above = to.p.clone().add(new THREE.Vector3(0, 1.6, 0));
+    // a path measured in seconds (speed 1): up, up high, held, down hard
+    const R = RIICHI;
+    const pts = [from.p.clone(), lift, raise.clone(), raise.clone(), above, to.p.clone()];
+    const secs = [0, R.lift, R.raise, R.hold, R.slam * 0.75, R.slam * 0.25];
+    const lens = secs.reduce((acc, t, i) => acc.concat(i ? acc[i - 1] + t : 0), []);
+    const total = lens[lens.length - 1];
+    o.path = { pts, lens, total, speed: 1, qk: [{ s: 0, q: from.q.clone() }, { s: lens[2], q: shown }, { s: lens[3], q: shown }, { s: total, q: to.q.clone() }] };
+    o.dist = 0;
+    const waitMs = Math.max(o.wait || 0, R.wait * 1000);
+    o.wait = waitMs;
+    o.obj.visible = false; // until it sets off
+    // whatever comes next (its stick, the next discard) waits for the slam
+    laneEnd = Math.max(laneEnd, performance.now() + waitMs + total * 1000);
+    const carry = () => characters.play(r, 'riichi', o.obj, Math.max(0, o.wait), (o.path ? o.path.total - o.dist : 0) * 1000);
+    // the player's own character is only a forearm: whole for the occasion
+    if (r === 0 && characters.visible() && !characters.wholeSelf()) {
+      selfShown = true;
+      characters.setWholeSelf(true).then(() => { if (selfShown) carry(); });
+    } else carry();
+    const t0 = waitMs / 1000;
+    const times = { held: t0 + R.lift + R.raise, slam: t0 + R.lift + R.raise + R.hold };
+    times.land = times.slam + R.slam;
+    // somebody to watch it: across the table first
+    const watcherRel = [2, 1, 3].map((k) => (r + k) % 4).find((x) => x !== 0 && characters.body(x));
+    const p = v.players[abs];
+    cinema.riichi({
+      P,
+      obj: o.obj,
+      raise,
+      landing: to.p.clone(),
+      times,
+      // (the player's own character may still be loading: the same build as a rival's)
+      body: characters.body(r) || (r === 0 && characters.visible() && characters.body(watcherRel)) || null,
+      getHead: () => {
+        const b = characters.body(r);
+        if (b) return b.head;
+        // (the player's own character still loading: where a head would be)
+        return P(0, raise.y - (characters.body(watcherRel) || { arm: 6 }).arm * 0.9, toSeat(r, raise).z + 2);
+      },
+      watcher: watcherRel !== undefined ? characters.body(watcherRel) : null,
+      getWatcherHead: () => characters.body(watcherRel).head,
+      name: p.name,
+      drama,
+      character: characters.visible() ? p.character || (fallbackCast && fallbackCast[r]) : null,
+      onStop: () => {
+        if (!selfShown) return;
+        selfShown = false;
+        characters.setWholeSelf(broadcast);
+      },
+    });
+  }
 
   // every player's character in its seat, as the view names them
   function seatCharacters(v) {
@@ -1855,8 +1982,11 @@ export function createTable3D(container, { onPick, signal } = {}) {
         hand.clear();
       }
       const key = `${v.round}-${v.kyokuNum}-${v.honba}`;
+      // a win (or a new hand) cuts a cinematic short
+      if (cinema.active() && (v.phase === 'result' || (lastView && !sameHand(lastView[0], v)))) cinema.stop();
       // always the latest view, also during the deal: closing the points
       // drawer redraws it, and a stale one would replay the last hand's win
+      seenBefore = lastView && lastView[0] !== v ? lastView[0] : seenBefore;
       lastView = [v, ui];
       if (v.intro && v.intro.left > 400 && v.wall && key !== introKey) {
         introKey = key;
@@ -1942,6 +2072,13 @@ export function createTable3D(container, { onPick, signal } = {}) {
       if (lastView && !intro) update(...lastView);
       return done;
     },
+    // the riichi cinematic (#108), on by default
+    setCinema(on) {
+      cinemaOn = !!on;
+      if (!cinemaOn) cinema.stop();
+    },
+    // listeners hear true when a cinematic starts and false when it ends
+    onCinema: cinema.onChange,
     // play with the characters sitting at the table, or without them
     setCharacters(on) {
       showPeople(!!on);

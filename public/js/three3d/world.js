@@ -125,7 +125,51 @@ export function createWorld(container, { signal } = {}) {
     }
     camera.updateProjectionMatrix();
   };
+  // A cinematic (cinema.js): shots played one after the other, cut to cut,
+  // over every view but the lab's free camera. A shot is { dur, frame(u) }:
+  // frame gives { pos, target, fov, roll } for u from 0 to 1 of the shot.
+  // When the last one ends the camera glides back to the view in use.
+  let cine = null;
+  let shakeAmp = 0;
+  let shakeT = 0;
+  const shakeAt = new THREE.Vector3();
+  function runShots(dt) {
+    cine.t += dt;
+    let t = cine.t;
+    let i = 0;
+    while (i < cine.shots.length && t > cine.shots[i].dur) t -= cine.shots[i++].dur;
+    if (i >= cine.shots.length) {
+      const done = cine.onEnd;
+      cine = null;
+      if (done) done();
+      return false;
+    }
+    const shot = cine.shots[i];
+    const f = shot.frame(Math.min(1, t / shot.dur));
+    camera.position.copy(f.pos);
+    look.copy(f.target);
+    camera.lookAt(look);
+    if (f.roll) camera.rotateZ(f.roll);
+    const fov = f.fov || FOV;
+    if (camera.fov !== fov) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+    return true;
+  }
   tickersEarly.push((dt) => {
+    // a knock (a tile slammed on the table): the camera trembles and settles
+    shakeT += dt;
+    if (shakeAmp > 0.001) shakeAmp *= Math.exp(-dt * 7);
+    else shakeAmp = 0;
+    if (!locked && cine && runShots(dt)) {
+      if (shakeAmp) {
+        shakeAt.set(Math.sin(shakeT * 71), Math.sin(shakeT * 57 + 1), Math.sin(shakeT * 63 + 2)).multiplyScalar(shakeAmp);
+        camera.position.add(shakeAt);
+        camera.rotateZ(Math.sin(shakeT * 49) * shakeAmp * 0.03);
+      }
+      return;
+    }
     const v = current();
     const k = locked ? 1 : 1 - Math.exp(-dt * 4.5);
     camera.position.lerp(v.pos, k);
@@ -150,7 +194,7 @@ export function createWorld(container, { signal } = {}) {
     renderer.clear();
     draw(scene, camera, false);
     // overlays (the player's hand) are drawn on top with their own depth
-    for (const [s2, c2] of overlaysOn ? overlays : []) {
+    for (const [s2, c2] of overlaysOn && !(cine && cine.hideOverlays) ? overlays : []) {
       renderer.clearDepth();
       draw(s2, c2, true);
     }
@@ -228,6 +272,14 @@ export function createWorld(container, { signal } = {}) {
     addOverlay: (s2, c2) => overlays.push([s2, c2]),
     // lab: a { pos, target } that overrides every view (null: back to normal)
     lockView: (v) => { locked = v; },
+    // a cinematic: shots ({ dur, frame }) played over the views; hideOverlays
+    // takes the player's hand off the screen meanwhile; onEnd when it ends
+    // (not when stopped)
+    playShots: (shots, { hideOverlays = true, onEnd = null } = {}) => { cine = { shots, t: 0, hideOverlays, onEnd }; },
+    stopShots: () => { cine = null; },
+    playingShots: () => !!cine,
+    // the camera trembles (amp in world units), settling by itself
+    shake: (amp) => { shakeAmp = Math.max(shakeAmp, amp); },
     // lab: hide the overlays (the player's hand facing the screen)
     showOverlays: (on) => { overlaysOn = on; },
     // lab: 'color', 'arcilla' or 'profundidad' (see draw above)
