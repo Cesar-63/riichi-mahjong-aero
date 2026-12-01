@@ -43,3 +43,11 @@ test('the same from a view of the table', () => {
   assert.equal(riichiDramaInView(v, 2), null);
   assert.equal(riichiDramaInView({ ...v, kyokuNum: 3 }, 2), 'all-last');
 });
+
+test('blood drawn (#112): the seats whose cc lost went up, never those who do not bleed', async () => {
+  const { bled } = await import('../public/js/shared/blood.js');
+  assert.deepEqual(bled([0, 300, 1200, 0], [100, 300, 1500, 0]), [0, 2]);
+  assert.deepEqual(bled([500, 0, 0, 0], [200, 0, 0, 0]), [], 'winning blood back is no drawing');
+  assert.deepEqual(bled([0, null, 0, null], [0, null, 400, null]), [2], 'by teams the supports do not bleed');
+  assert.deepEqual(bled(null, [100, 0, 0, 0]), [], 'nothing known before: nobody');
+});

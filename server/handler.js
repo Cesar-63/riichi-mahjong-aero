@@ -3,7 +3,7 @@
 import { Game } from './engine/game.js';
 import { botAction, LEVELS } from './engine/bot.js';
 import { CHARACTERS, characterId, isCharacter, fillCharacters } from '../public/js/shared/characters.js';
-import { BLOOD_MODES } from '../public/js/shared/blood.js';
+import { BLOOD_MODES, bled } from '../public/js/shared/blood.js';
 import { riichiDrama } from '../public/js/shared/drama.js';
 
 const env = (typeof process !== 'undefined' && process.env) || {};
@@ -19,6 +19,9 @@ export const TIMING = {
   // pause after a riichi is declared, for its cinematic (table3d.js
   // RIICHI_CINEMA, plus room for the polling to catch up)
   cinemaMs: Number(env.CINEMA_SECONDS ?? 5) * 1000,
+  // more time for the result sheet when a hand's payment draws a player's
+  // blood, for its cinematic (#112, cinema.js BLOOD_SHOTS)
+  bloodCinemaMs: Number(env.BLOOD_CINEMA_SECONDS ?? 7) * 1000,
   offlineMs: 1500, // decision time for disconnected players
   offlineAfterMs: 10000,
 };
@@ -468,7 +471,24 @@ function afterChange(room, g, now) {
       rounds: s.config.rounds,
       dead: (s.blood && s.blood.dead) || [],
     });
-    if (drama) room.clock.cinemaUntil = now + TIMING.cinemaMs;
+    if (drama) {
+      room.clock.cinemaUntil = now + TIMING.cinemaMs;
+      room.clock.cinemaTotal = TIMING.cinemaMs;
+    }
+  }
+  // a blood duel: the cc each one had lost before the hand's payment; when
+  // it draws a player's blood (not a bot's), the result waits for its
+  // cinematic
+  if (s.blood) {
+    const lost = [0, 1, 2, 3].map((x) => g.bloodLost(x));
+    if (s.phase !== 'result') room.clock.bloodLost = lost;
+    else if (room.clock.bloodKey !== key) {
+      room.clock.bloodKey = key;
+      if (bled(room.clock.bloodLost, lost).some((x) => !room.seats[x].bot)) {
+        room.clock.cinemaUntil = Math.max(room.clock.cinemaUntil || 0, now + TIMING.bloodCinemaMs);
+        room.clock.cinemaTotal = TIMING.bloodCinemaMs;
+      }
+    }
   }
   if (s.phase === 'end') {
     room.status = 'finished';
@@ -634,6 +654,6 @@ function viewFor(room, token, seen, now) {
   const introLeft = (room.clock && room.clock.introUntil || 0) - now;
   view.intro = introLeft > 0 ? { left: introLeft, total: TIMING.introMs } : null;
   const cinemaLeft = (room.clock && room.clock.cinemaUntil || 0) - now;
-  view.cinema = cinemaLeft > 0 ? { left: cinemaLeft, total: TIMING.cinemaMs } : null;
+  view.cinema = cinemaLeft > 0 ? { left: cinemaLeft, total: room.clock.cinemaTotal || TIMING.cinemaMs } : null;
   return { ...base, game: view };
 }

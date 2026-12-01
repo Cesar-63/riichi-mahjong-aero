@@ -15,10 +15,25 @@
 // Without characters at the table the same shots follow the tile. The server
 // stops every clock meanwhile (TIMING.cinemaMs in server/handler.js), so it
 // never costs anybody their time.
+//
+// And the blood drawing (#112): in a blood duel, when a hand's payment takes
+// the player's blood, before the score sheet:
+//
+//   1. their face, pale, the camera pushing in (the 採血 card comes in) and
+//      the screen beating with the heart;
+//   2. along the tube, from the arm to the machine;
+//   3. from low, up at the tank: the blood pours in;
+//   4. a crash zoom onto the level where it stops: tremble, red flash and
+//      the cc lost, big;
+//   5. whoever took it, watching (or the table from above).
+//
+// The server gives the result sheet that much more time (handler.js).
 import { CHARACTERS, characterId } from '../shared/characters.js';
 
 // what the card says under the name: why this riichi is a big one
 const WHY = { last: 'RIICHI · VA ÚLTIMO', 'all-last': 'RIICHI · ÚLTIMA MANO' };
+// the blood drawing's shots, in seconds: face, tube, pour, the level, after
+export const BLOOD_SHOTS = { face: 1.4, tube: 1.15, pour: 1.25, level: 1.0, after: 1.1 };
 
 const smooth = (u) => u * u * (3 - 2 * u);
 const easeOut = (u) => 1 - (1 - u) * (1 - u);
@@ -34,11 +49,13 @@ export function createCinema({ THREE, world, container }) {
   root.innerHTML = `
     <div class="cine-bar top"></div><div class="cine-bar bottom"></div>
     <div class="cine-card"><img alt=""><div class="cine-text"><b class="cine-kanji">立直</b><span class="cine-name"></span><span class="cine-sub">RIICHI</span></div></div>
+    <div class="cine-pulse"></div>
+    <div class="cine-drop"><b></b><span></span></div>
     <div class="cine-flash"></div>`;
   container.appendChild(root);
   const card = root.querySelector('.cine-card');
   const img = card.querySelector('img');
-  const flash = root.querySelector('.cine-flash');
+  const drop = root.querySelector('.cine-drop');
 
   // what is playing: { t, cues, onStop }. Cues ({ at, f }, in seconds)
   // follow the table's clock (the lab's too: pause, slow motion, capture).
@@ -62,7 +79,7 @@ export function createCinema({ THREE, world, container }) {
     const { onStop } = playing;
     playing = null;
     world.stopShots();
-    root.classList.remove('on', 'card', 'flash');
+    root.classList.remove('on', 'card', 'flash', 'blood', 'drop', 'settle');
     if (onStop) onStop();
     announce(false);
   }
@@ -151,34 +168,131 @@ export function createCinema({ THREE, world, container }) {
       });
     }
 
-    playing = { t: 0, cues: [], onStop };
+    begin(shots, { kind: 'riichi', onStop, kanji: '立直', name, character, sub: WHY[drama] || 'RIICHI', cardOut: held });
+    later(land * 1000, () => {
+      world.shake(0.55);
+      flashNow();
+      if (onLand) onLand();
+    });
+  }
+
+  // the shots play, the bars come in, then the card (out at cardOut s)
+  function begin(shots, { kind, onStop, kanji, name, character, sub, cardOut }) {
+    playing = { t: 0, cues: [], onStop, kind };
     world.playShots(shots, { onEnd: stop });
     announce(true);
-    // the bars come in, then the card, which leaves before the slam
     const id = character ? characterId(character) : null;
     const who = id && CHARACTERS.find((c) => c.id === id);
     img.src = id ? `img/personajes/${id}.png` : '';
     card.classList.toggle('no-face', !id);
+    card.querySelector('.cine-kanji').textContent = kanji;
     card.querySelector('.cine-name').textContent = (who && who.name) || name || '';
-    card.querySelector('.cine-sub').textContent = WHY[drama] || 'RIICHI';
+    card.querySelector('.cine-sub').textContent = sub;
     root.classList.add('on');
     later(80, () => root.classList.add('card'));
-    later(Math.max(200, held * 1000 - 50), () => root.classList.remove('card'));
-    later(land * 1000, () => {
-      world.shake(0.55);
-      root.classList.add('flash');
-      later(160, () => root.classList.remove('flash'));
-      if (onLand) onLand();
-    });
+    later(Math.max(200, cardOut * 1000 - 50), () => root.classList.remove('card'));
     // (the black bars leave a moment before the camera goes back)
     const total = shots.reduce((t, s) => t + s.dur, 0);
     later(total * 1000 - 250, () => root.classList.remove('on'));
   }
+  function flashNow() {
+    root.classList.add('flash');
+    later(160, () => root.classList.remove('flash'));
+  }
+
+  // The blood drawing. parts: the player's machine (bloodmachine.js
+  // parts()); body / watcher: the player's and the taker's { head, arm }
+  // (characters.body), or null; getHead / getWatcherHead: where they are
+  // now. lost: cc taken now; total: cc lost so far, with them; note: what
+  // goes under the number (the coin zone, death). onPour(secs): the tank
+  // may fill now, in that long. onStop: when it ends, however.
+  function blood({ parts, body, getHead, watcher, getWatcherHead, name, character, lost, total, note, onPour, onStop }) {
+    stop();
+    const S = BLOOD_SHOTS;
+    const shots = [];
+    const up = V(0, 1, 0);
+    // 1. the face (or, without one, the arm the tube goes into)
+    if (body) shots.push(faceShot(S.face, getHead, body.arm, { far: 1.35, near: 0.95, roll: 0.09, side: -0.3 }));
+    else {
+      const a = parts.arm;
+      const inward = V(-a.x, 0, -a.z).normalize();
+      const right = up.clone().cross(inward).normalize();
+      shots.push({
+        dur: S.face,
+        frame: (u) => ({
+          pos: a.clone().addScaledVector(inward, lerp(6.5, 4.2, smooth(u))).addScaledVector(right, 1.6).add(V(0, lerp(2.4, 1.8, u), 0)),
+          target: a.clone().add(V(0, 0.2, 0)),
+          fov: 40,
+          roll: lerp(0.06, 0.1, u),
+        }),
+      });
+    }
+    // 2. along the tube, from the arm (curve's end) to the machine (its start),
+    // a little above it and to the table's side
+    const c = parts.curve;
+    const side = V(-parts.lid.x, 0, -parts.lid.z).normalize();
+    shots.push({
+      dur: S.tube,
+      frame(u) {
+        const k = lerp(0.95, 0.38, smooth(u));
+        const pos = c.getPoint(k).add(V(0, 1.15, 0)).addScaledVector(side, 0.9);
+        const target = c.getPoint(Math.max(0, k - 0.32)).add(V(0, 0.35, 0));
+        return { pos, target, fov: 56, roll: lerp(0.16, 0.22, u) };
+      },
+    });
+    // 3. from low, in front of the scale, up at the tank: the blood pours in
+    const front = parts.front;
+    const across = up.clone().cross(front).normalize();
+    const mid = parts.bottom.clone().lerp(parts.top, 0.5);
+    shots.push({
+      dur: S.pour,
+      frame(u) {
+        const pos = parts.bottom.clone().addScaledVector(front, lerp(7.5, 6.2, smooth(u))).addScaledVector(across, lerp(1.6, 1.1, u)).add(V(0, -0.2, 0));
+        return { pos, target: mid.clone().lerp(parts.level(), 0.35), fov: 50, roll: lerp(-0.12, -0.16, u) };
+      },
+    });
+    // 4. the crash zoom onto the level where it stopped
+    let at = null;
+    shots.push({
+      dur: S.level,
+      frame(u) {
+        if (!at) at = parts.goal();
+        const z = easeOut(Math.min(1, u * 5));
+        const pos = at.clone().addScaledVector(front, lerp(6, 3.4, z)).addScaledVector(across, 0.7).add(V(0, lerp(0.6, 0.25, z), 0));
+        return { pos, target: at.clone(), fov: lerp(44, 26, z), roll: lerp(-0.05, 0.04, u) };
+      },
+    });
+    // 5. whoever took it, or the table from above the machine
+    if (watcher) shots.push(faceShot(S.after, getWatcherHead, watcher.arm, { far: 1.2, near: 1.02, roll: -0.06, side: 0.25 }));
+    else {
+      const b = parts.bottom;
+      shots.push({
+        dur: S.after,
+        frame: (u) => ({ pos: V(b.x * 0.6, lerp(17, 20, smooth(u)), b.z * 0.9 + 4), target: V(b.x * 0.15, 0, 0), fov: 44, roll: lerp(0.05, 0, u) }),
+      });
+    }
+
+    begin(shots, { kind: 'blood', onStop, kanji: '採血', name, character, sub: `SANGRE · −${lost.toLocaleString('es')} cc`, cardOut: S.face + S.tube * 0.6 });
+    root.classList.add('blood');
+    const pourAt = S.face + S.tube + 0.15;
+    later(pourAt * 1000, () => onPour && onPour(S.pour - 0.15));
+    later((S.face + S.tube + S.pour) * 1000, () => {
+      world.shake(0.4);
+      flashNow();
+      drop.querySelector('b').textContent = `−${lost.toLocaleString('es')} cc`;
+      drop.querySelector('span').textContent = note || `${total.toLocaleString('es')} cc perdidos`;
+      root.classList.add('drop');
+    });
+    later((S.face + S.tube + S.pour + S.level) * 1000, () => root.classList.add('settle'));
+  }
 
   return {
     riichi,
+    blood,
     stop,
     active: () => !!playing,
+    // what is playing: 'riichi', 'blood' or null
+    kind: () => (playing ? playing.kind : null),
     // listeners hear true when a cinematic starts and false when it ends
     onChange: (f) => listeners.push(f),
   };

@@ -179,8 +179,10 @@ function riichiRon(config = {}) {
 // seat: whose eyes (1: the one who declares riichi, my own riichi).
 // drama (#110: only these riichi get the cinematic): 'last', the one who
 // declares is in last place; 'all-last', the last hand of the game
-function riichiRonScene(config, seat = 0, drama = null) {
+// scores: the four scores to start with; hold: how long the result stays
+function riichiRonScene(config, seat = 0, drama = null, { scores = null, hold = 11000 } = {}) {
   const g = riichiRon(config);
+  if (scores) g.s.players.forEach((p, i) => { p.score = scores[i]; });
   if (drama === 'last') g.s.players.forEach((p, i) => { p.score = [26000, 18000, 31000, 25000][i]; });
   if (drama === 'all-last') {
     g.s.kyokuNum = 3; // East 4 of an East-only game
@@ -206,7 +208,7 @@ function riichiRonScene(config, seat = 0, drama = null) {
   g.act(1, { type: 'ron' });
   passAll(g);
   // the hand, the dora and then the payment with sticks (#98)
-  rec.add(g, 11000);
+  rec.add(g, hold);
   return rec;
 }
 {
@@ -427,6 +429,11 @@ function bloodPlay(g, rec, rounds, gap) {
   rec.add(g, 1500);
   bloodPlay(g, rec, 2, 2000);
   scenes.push({ id: 'blood-1500', name: 'Sangre: 1600 cc, al borde', note: 'En la zona de la moneda (1600 cc): la mesa late con el corazón, la vista se cierra en túnel y a ratos se ve doble; las alucinaciones son más seguidas, hasta dos a la vez.', steps: rec.steps, length: rec.end });
+}
+{
+  // the ron on me draws my blood: its cinematic (#112) after the sticks
+  const rec = riichiRonScene({ blood: 'akagi' }, 0, null, { scores: [19000, 27000, 27000, 27000], hold: 18000 });
+  scenes.push({ id: 'blood-drawn', name: 'Sangre: te la quitan', note: 'Apuesta de Akagi, vas 600 cc abajo. El rival de la derecha te hace ron y, cuando terminan de volar los palitos, la cinemática del 採血: tu cara pálida, la cámara por el tubo hasta tu máquina, el tanque llenándose desde abajo, zoom al nivel con temblor y destello rojo y los cc perdidos; al final, la cara de quien te la quitó. Después, la hoja de resultado.', steps: rec.steps, length: rec.end });
 }
 // the coin at the end of a hand: I call heads; it lands heads (I go on) or tails (I bleed out)
 function coinScene(lands) {

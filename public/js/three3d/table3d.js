@@ -18,6 +18,7 @@ import { createPayments, loadPhysics } from './payments.js';
 import { CLIMATES } from './climate.js';
 import { climateOf } from '../shared/streak.js';
 import { riichiDramaInView } from '../shared/drama.js';
+import { bled, BLOOD_LIMIT, COIN_FROM } from '../shared/blood.js';
 import { STICK, trayScore, carriedDeposits, paymentFlows, TRAY_W, TRAY_WALL, trayOrder, trayCompartments, compartmentAt, moveGroup, snapToTray, trayLayout } from './sticks.js';
 import { deadSlot, tileType, isAka, doraFromIndicator } from '../shared/tiles.js';
 
@@ -599,7 +600,12 @@ export function createTable3D(container, { onPick, signal } = {}) {
       l.mesh.material.dispose();
     }
     for (const o of objects.values()) o.obj.visible = true;
+    const drawn = win.blood;
     win = null;
+    if (drawn) {
+      if (cinema.kind() === 'blood') cinema.stop();
+      machines.release(0);
+    }
     characters.reveal(false);
     if (!intro) world.forceView(null);
   }
@@ -714,7 +720,10 @@ export function createTable3D(container, { onPick, signal } = {}) {
     if (win && win.key === key) return;
     clearWin();
     closePoints();
-    if (isRyuukyoku(v)) return syncDraw(v, ui, rel, key);
+    if (isRyuukyoku(v)) {
+      syncDraw(v, ui, rel, key);
+      return armBlood(v, rel);
+    }
     const res = v.result;
     const items = [];
     const flyers = [];
@@ -813,6 +822,7 @@ export function createTable3D(container, { onPick, signal } = {}) {
     // the winners' concealed hands and my overlay hand make way for the reveal
     if (res.wins.some((w) => w.seat === v.seat)) hand.layout(v, ui, 0);
     world.forceView('overview');
+    armBlood(v, rel);
   }
 
   // Exhaustive draw: every hand tips over at once, tile by tile; tenpai
@@ -945,17 +955,26 @@ export function createTable3D(container, { onPick, signal } = {}) {
       kit.style(it.mesh, 1, u >= 1 ? (it.kind === 'ura' ? URA_GLOW : DORA_GLOW) : 0);
     }
     if (e >= win.doneAt && win.phase === 'dora') {
-      win.phase = 'done';
-      // a win: close on the hand, from behind its owner (the score sheet
-      // covers the top of the screen); a draw keeps the whole table
-      world.forceView(win.frame || 'overview');
-      // the camera goes behind the winner's seat: their character steps out
-      // of its way (not in the broadcast view, whose camera is its own)
-      if (win.frame && !broadcast) characters.reveal(true, win.frameSeat);
-      // my own standing hand leaves the screen to the score sheet
-      if (lastView) hand.layout(lastView[0], {}, 0);
-      winListener({ phase: 'done' });
+      // my blood drawn: its cinematic first, then the score sheet
+      if (win.blood && cinemaOn) startBlood();
+      else {
+        if (win.blood) machines.release(0);
+        finishWin();
+      }
     }
+  }
+
+  function finishWin() {
+    win.phase = 'done';
+    // a win: close on the hand, from behind its owner (the score sheet
+    // covers the top of the screen); a draw keeps the whole table
+    world.forceView(win.frame || 'overview');
+    // the camera goes behind the winner's seat: their character steps out
+    // of its way (not in the broadcast view, whose camera is its own)
+    if (win.frame && !broadcast) characters.reveal(true, win.frameSeat);
+    // my own standing hand leaves the screen to the score sheet
+    if (lastView) hand.layout(lastView[0], {}, 0);
+    winListener({ phase: 'done' });
   }
 
   // ----------------------------------------------------- riichi sticks
@@ -1577,6 +1596,70 @@ export function createTable3D(container, { onPick, signal } = {}) {
     });
   }
 
+  // ------------------------------------------------ blood drawing cinematic
+  // (#112, cinema.js) In a blood duel, when a hand's payment draws my blood:
+  // once the sticks are paid, before the score sheet, the camera goes from
+  // my face along the tube to my machine, and my tank fills on camera.
+  // bloodSeen: the cc lost by each seat in the last view of the hand before
+  // its result ({ key, lost }), to know what the payment took.
+  let bloodSeen = null;
+  // the result just started (win set up): does it draw my blood? Then my
+  // tank waits for the cinematic
+  function armBlood(v, rel) {
+    const b = v.blood;
+    if (!b || !cinemaOn || !bloodSeen || bloodSeen.key !== win.key || !bled(bloodSeen.lost, b.lost).includes(v.seat)) return;
+    // who took it: the rival duelist (by teams), the winner, or one in tenpai
+    const res = v.result;
+    const rival = b.duelists.length === 2 ? b.duelists.find((x) => x !== v.seat) : undefined;
+    const taker = rival !== undefined ? rival
+      : res.type === 'agari' ? res.wins[0].seat
+      : (res.tenpai || []).find((x) => x !== v.seat);
+    win.blood = { from: bloodSeen.lost[v.seat], to: b.lost[v.seat], dead: b.dead.includes(v.seat), taker: taker === undefined ? null : rel(taker), name: v.players[v.seat].name, character: v.players[v.seat].character };
+    machines.hold(0);
+  }
+  function startBlood() {
+    const w = win;
+    const d = w.blood;
+    w.phase = 'blood';
+    // my own character is only a forearm: whole for the occasion
+    if (characters.visible() && !characters.wholeSelf()) {
+      selfShown = true;
+      characters.setWholeSelf(true);
+    }
+    const other = [d.taker, 2, 1, 3].find((x) => x !== null && x !== 0 && characters.body(x));
+    // (my own character may still be loading: where a head would be, as a rival's)
+    const guessHead = () => {
+      const b = characters.body(other);
+      const at = toSeat(other, b.head);
+      return seatP(0)(0, at.y, at.z);
+    };
+    const total = d.to;
+    const note = d.dead ? 'Te desangraste'
+      : total >= COIN_FROM ? `${total.toLocaleString('es')} cc · zona de la moneda`
+      : `${total.toLocaleString('es')} de ${BLOOD_LIMIT.toLocaleString('es')} cc`;
+    cinema.blood({
+      parts: machines.parts(0),
+      body: characters.body(0) || (other !== undefined ? characters.body(other) : null),
+      getHead: () => (characters.body(0) || { head: guessHead() }).head,
+      watcher: d.taker !== null ? characters.body(d.taker) : null,
+      getWatcherHead: () => characters.body(d.taker).head,
+      name: d.name,
+      character: characters.visible() ? d.character || (fallbackCast && fallbackCast[0]) : null,
+      lost: d.to - d.from,
+      total,
+      note,
+      onPour: (secs) => machines.pour(0, secs),
+      onStop: () => {
+        machines.release(0);
+        if (selfShown) {
+          selfShown = false;
+          characters.setWholeSelf(broadcast);
+        }
+        if (win === w && w.phase === 'blood') finishWin();
+      },
+    });
+  }
+
   // every player's character in its seat, as the view names them
   function seatCharacters(v) {
     const cast = [null, null, null, null];
@@ -1975,6 +2058,8 @@ export function createTable3D(container, { onPick, signal } = {}) {
   return {
     update(v, ui) {
       relOf = (abs) => (abs - v.seat + 4) % 4;
+      // (#112) what each one had lost before the hand's payment
+      if (v.blood && v.phase !== 'result') bloodSeen = { key: resultKey(v), lost: v.blood.lost.slice() };
       machines.update(v, relOf);
       // glass tiles or not: the tiles made the other way go
       if (kit.setWashizu(isWashizu(v))) {
@@ -1982,8 +2067,8 @@ export function createTable3D(container, { onPick, signal } = {}) {
         hand.clear();
       }
       const key = `${v.round}-${v.kyokuNum}-${v.honba}`;
-      // a win (or a new hand) cuts a cinematic short
-      if (cinema.active() && (v.phase === 'result' || (lastView && !sameHand(lastView[0], v)))) cinema.stop();
+      // a win cuts a riichi's cinematic short, and a new hand any
+      if (cinema.active() && ((v.phase === 'result' && cinema.kind() === 'riichi') || (lastView && !sameHand(lastView[0], v)))) cinema.stop();
       // always the latest view, also during the deal: closing the points
       // drawer redraws it, and a stale one would replay the last hand's win
       seenBefore = lastView && lastView[0] !== v ? lastView[0] : seenBefore;
