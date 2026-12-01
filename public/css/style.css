@@ -1189,11 +1189,14 @@ label.check input:focus-visible { outline: 2px solid var(--gold); outline-offset
 #menu-panel h2 { font-size: 22px; margin-bottom: 4px; }
 #menu-panel label { font-size: 14px; color: var(--ink); padding: 2px 0; }
 #menu-panel .paper { justify-content: flex-start; padding: 8px 14px; font-size: 15px; }
+/* the round chit's width, also used to keep the blood machine of the left
+   rival clear of it (#game.chars .seatcard.left .bm) */
+#hud3d { --chit-w: max(150px, calc(190 * var(--px))); }
 #hud3d .roundinfo {
   position: absolute;
   left: calc(70 * var(--px));
   top: calc(196 * var(--px));
-  width: max(150px, calc(190 * var(--px)));
+  width: var(--chit-w);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -2066,7 +2069,13 @@ body:has(#modal.coin) #hud3d :is(.bottom-left, .actions, .ask, .autobar) { visib
 .seatcard .bm { right: calc(30 * var(--px)); top: calc(18 * var(--px)); }
 .seatcard.right .bm { right: auto; left: calc(74 * var(--px)); }
 .seatcard .bm .bm-tank { height: calc(86 * var(--px)); min-height: 60px; }
-#game.chars .seatcard .bm { top: calc(100% + 6px); left: 50%; right: auto; translate: -50% 0; }
+/* playing with characters, the plaques stand alone along the top: each
+   machine goes beside its plaque, on the side toward the middle, so it
+   covers neither the rival's face nor the paper chit with the round (the
+   left one goes past the chit, which sticks out beyond the plaque) */
+#game.chars .seatcard .bm { top: 0; right: auto; left: calc(100% + 8px); }
+#game.chars .seatcard.left .bm { left: max(calc(100% + 8px), calc(56 * var(--px) + var(--chit-w) + 10px)); }
+#game.chars .seatcard.right .bm { left: auto; right: calc(100% + 8px); }
 .bm-lid { width: 90%; height: calc(6 * var(--px)); min-height: 4px; border-radius: 2px 2px 0 0; background: linear-gradient(90deg, #4c463e, #a49b8c 45%, #4c463e); }
 .bm-tank { position: relative; width: 78%; height: calc(110 * var(--px)); min-height: 80px; overflow: hidden; border: 1px solid rgba(220, 240, 245, .55); border-top: 0; border-radius: 0 0 4px 4px; background: linear-gradient(90deg, rgba(200, 230, 240, .16), rgba(255, 255, 255, .32) 30%, rgba(200, 230, 240, .1) 55%, rgba(200, 230, 240, .22)); }
 .bm-fill { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--fill) * 100%); background: linear-gradient(90deg, #4d0302, #a3100a 35%, #6d0503); box-shadow: inset 0 3px 0 rgba(255, 120, 100, .35); animation: bm-rise 2.4s ease-out; }
