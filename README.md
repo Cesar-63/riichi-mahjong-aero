@@ -362,9 +362,10 @@ que la del riichi: franjas negras, el cartel **採血** con tu retrato, tu
 nombre y los cc que pierdes, y la pantalla latiendo con tu corazón.
 
 1. **Tu cara de cerca**, pálida, con la cámara acercándose (tu personaje
-   aparece entero solo durante esa escena).
-2. **Por el tubo**: la cámara recorre el tubo desde tu brazo hasta tu
-   máquina, que late en rojo.
+   aparece entero solo durante esa escena; sin personajes, tu máquina con
+   la mesa detrás).
+2. **El tubo**: desde arriba de tu máquina, la cámara baja por el tubo,
+   que late en rojo, hasta tu brazo.
 3. **Contrapicado del depósito**: la sangre cae y el nivel sube (el
    depósito espera a esta toma para llenarse).
 4. **El nivel**: un zoom rápido a donde se detiene, la imagen tiembla,

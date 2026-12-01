@@ -21,7 +21,7 @@
 //
 //   1. their face, pale, the camera pushing in (the 採血 card comes in) and
 //      the screen beating with the heart;
-//   2. along the tube, from the arm to the machine;
+//   2. the tube, from the machine down to the arm;
 //   3. from low, up at the tank: the blood pours in;
 //   4. a crash zoom onto the level where it stops: tremble, red flash and
 //      the cc lost, big;
@@ -211,39 +211,37 @@ export function createCinema({ THREE, world, container }) {
     const S = BLOOD_SHOTS;
     const shots = [];
     const up = V(0, 1, 0);
-    // 1. the face (or, without one, the arm the tube goes into)
+    // the machine faces the player view: from its front, the lit table is
+    // behind it
+    const front = parts.front;
+    const across = up.clone().cross(front).normalize();
+    const mid = parts.bottom.clone().lerp(parts.top, 0.5);
+    // 1. the face (or, without one, the machine over the table, closing in)
     if (body) shots.push(faceShot(S.face, getHead, body.arm, { far: 1.35, near: 0.95, roll: 0.09, side: -0.3 }));
     else {
-      const a = parts.arm;
-      const inward = V(-a.x, 0, -a.z).normalize();
-      const right = up.clone().cross(inward).normalize();
       shots.push({
         dur: S.face,
         frame: (u) => ({
-          pos: a.clone().addScaledVector(inward, lerp(6.5, 4.2, smooth(u))).addScaledVector(right, 1.6).add(V(0, lerp(2.4, 1.8, u), 0)),
-          target: a.clone().add(V(0, 0.2, 0)),
-          fov: 40,
+          pos: mid.clone().addScaledVector(front, lerp(13, 9.5, smooth(u))).addScaledVector(across, 2.5).add(V(0, lerp(5.5, 4.5, u), 0)),
+          target: mid.clone(),
+          fov: 42,
           roll: lerp(0.06, 0.1, u),
         }),
       });
     }
-    // 2. along the tube, from the arm (the curve's end) to the machine (its
-    // start): a dolly beside it, from the table's side, a little above
+    // 2. the tube: from above and behind the lid, down along it to the arm,
+    // the lit table beyond
     const c = parts.curve;
+    const out = V(parts.lid.x, 0, parts.lid.z).normalize(); // away from the table
     shots.push({
       dur: S.tube,
       frame(u) {
-        const k = lerp(0.92, 0.2, smooth(u));
-        const at = c.getPoint(k);
-        const side = V(-at.x, 0, -at.z).normalize();
-        const pos = at.clone().addScaledVector(side, 4.8).add(V(0, 1.7, 0));
-        return { pos, target: at.clone().add(V(0, 0.3, 0)), fov: 44, roll: lerp(0.1, 0.16, u) };
+        const pos = parts.lid.clone().addScaledVector(out, lerp(3.2, 1.8, smooth(u))).add(V(0, lerp(3.4, 2.6, smooth(u)), 0));
+        const target = c.getPoint(lerp(0.45, 0.95, smooth(u))).add(V(0, 0.4, 0));
+        return { pos, target, fov: 50, roll: lerp(0.12, 0.18, u) };
       },
     });
     // 3. from low, in front of the scale, up at the tank: the blood pours in
-    const front = parts.front;
-    const across = up.clone().cross(front).normalize();
-    const mid = parts.bottom.clone().lerp(parts.top, 0.5);
     shots.push({
       dur: S.pour,
       frame(u) {
