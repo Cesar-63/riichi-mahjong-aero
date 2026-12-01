@@ -25,7 +25,7 @@ servidor. Es una prueba de concepto comunitaria y sin fines de lucro.
 | Dora | Dora, kan-dora (ankan al momento; minkan/kakan tras el descarte), ura-dora con riichi, **3 akadora** (un 5 rojo por palo). |
 | Llamadas | Chi, pon, minkan, ankan, kakan; prioridad ron > pon/kan > chi. Kuikae prohibido. Chankan (y kokushi puede robar un ankan). Riichi solo permite ankan si no cambia las esperas. |
 | Furiten | Permanente por descarte propio, temporal al dejar pasar la ficha ganadora, y de riichi. Se muestra en pantalla. |
-| Empates | Ryuukyoku con pago por tenpai (3.000), nagashi mangan, kyuushu kyuuhai, suufon renda, suucha riichi, suukaikan y sanchahou (triple ron). Doble ron permitido. |
+| Empates | Ryuukyoku con pago por tenpai (3.000), nagashi mangan, kyuushu kyuuhai, suufon renda, suucha riichi, suukaikan y sanchahou (triple ron). Un empate abortivo nunca termina la partida, ni en la última mano ni en la extensión: se repite la mano con un honba más. Doble ron permitido. |
 | Pao | Daisangen y daisuushii. |
 | Tiempo | Configurable por sala: lo elige quien la abre y el anfitrión puede cambiarlo en la sala de espera. **Normal** (por defecto): 5 s por acción + 10 s de reserva por mano; **Rápido**: 3 + 5; **Lento**: 10 + 20; **Sin límite**: sin reloj para los jugadores conectados. Al acabarse: tsumogiri / pasar. Un jugador desconectado juega en automático (1,5 s por acción). Tras riichi el tsumogiri es automático. |
 
