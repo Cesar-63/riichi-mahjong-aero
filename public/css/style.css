@@ -2163,8 +2163,8 @@ body:has(#modal.coin) #hud3d :is(.bottom-left, .actions, .ask, .autobar) { visib
   transition: transform .22s cubic-bezier(.2, .9, .3, 1.2), opacity .15s;
 }
 .cine.drop .cine-drop { transform: translate(-50%, -50%) scale(1); opacity: 1; }
-/* down to the lower third for the last shot (a face), and out with the bars */
-.cine.drop.settle .cine-drop { top: 76%; transform: translate(-50%, -50%) scale(.55); transition-duration: .45s; }
+/* down into the lower bar for the last shot (a face), and out with the bars */
+.cine.drop.settle .cine-drop { top: 93%; transform: translate(-50%, -50%) scale(.45); transition-duration: .45s; }
 .cine.drop:not(.on) .cine-drop { opacity: 0; }
 .cine-drop b {
   font-family: var(--f-mincho); font-weight: 800; font-size: calc(110 * var(--px));

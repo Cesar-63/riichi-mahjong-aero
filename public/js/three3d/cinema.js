@@ -227,17 +227,17 @@ export function createCinema({ THREE, world, container }) {
         }),
       });
     }
-    // 2. along the tube, from the arm (curve's end) to the machine (its start),
-    // a little above it and to the table's side
+    // 2. along the tube, from the arm (the curve's end) to the machine (its
+    // start): a dolly beside it, from the table's side, a little above
     const c = parts.curve;
-    const side = V(-parts.lid.x, 0, -parts.lid.z).normalize();
     shots.push({
       dur: S.tube,
       frame(u) {
-        const k = lerp(0.95, 0.38, smooth(u));
-        const pos = c.getPoint(k).add(V(0, 1.15, 0)).addScaledVector(side, 0.9);
-        const target = c.getPoint(Math.max(0, k - 0.32)).add(V(0, 0.35, 0));
-        return { pos, target, fov: 56, roll: lerp(0.16, 0.22, u) };
+        const k = lerp(0.92, 0.2, smooth(u));
+        const at = c.getPoint(k);
+        const side = V(-at.x, 0, -at.z).normalize();
+        const pos = at.clone().addScaledVector(side, 4.8).add(V(0, 1.7, 0));
+        return { pos, target: at.clone().add(V(0, 0.3, 0)), fov: 44, roll: lerp(0.1, 0.16, u) };
       },
     });
     // 3. from low, in front of the scale, up at the tank: the blood pours in
