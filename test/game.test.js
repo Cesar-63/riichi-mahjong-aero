@@ -182,6 +182,32 @@ test('tonpuusen end conditions', () => {
   assert.equal(g.s.result.gameEnds, true, 'bust ends the game');
 });
 
+test('an abortive draw never ends the game', () => {
+  const at = (kyokuNum, scores, round) => {
+    const g = Game.create(['A', 'B', 'C', 'D'], {}, mulberry32(3));
+    g.s.round = round;
+    g.s.kyokuNum = kyokuNum;
+    g.s.honba = 2;
+    g.s.players.forEach((p, i) => { p.score = scores[i]; });
+    return g;
+  };
+  for (const reason of ['suucha', 'suufon', 'suukaikan', 'kyuushu', 'sanchahou']) {
+    // all-last, dealer (seat 3) on top and over the target: no agari-yame
+    let g = at(3, [20000, 20000, 20000, 40000], 0);
+    g.abortiveDraw(reason);
+    assert.equal(g.s.result.gameEnds, false, `${reason}: all-last goes on`);
+    for (let s = 0; s < 4; s++) g.act(s, { type: 'ok' });
+    assert.equal(g.s.phase, 'turn', `${reason}: a new hand starts`);
+    assert.deepEqual([g.s.round, g.s.kyokuNum, g.s.honba], [0, 3, 3], `${reason}: same hand, one more honba`);
+
+    // extension, somebody over the target: no sudden death
+    g = at(1, [31000, 23000, 23000, 23000], 1);
+    g.abortiveDraw(reason);
+    assert.equal(g.s.result.gameEnds, false, `${reason}: the extension goes on`);
+    assert.deepEqual(g.s.next, { round: 1, kyokuNum: 1, honba: 3 });
+  }
+});
+
 test('kuikae forbids swap discard after chi', () => {
   // Seat 1 chis 4m with 23m and may not discard 1m (suji) nor 4m.
   const g = scripted(

@@ -887,6 +887,9 @@ export class Game {
     const extension = s.round >= cfg.rounds;
     let end = false;
     if (s.players.some((p) => p.score < 0)) end = true;
+    // An abortive draw never ends the game, not even all-last or in the
+    // extension: the hand is replayed with one more honba.
+    else if (result.abortive) end = false;
     else if (extension) {
       if (top >= cfg.targetScore) end = true;
       if (s.kyokuNum === 3 && !renchan) end = true;
