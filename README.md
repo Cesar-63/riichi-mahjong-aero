@@ -327,8 +327,9 @@ juego de fichas (normales o de vidrio).
   una máquina de extracción: un depósito de vidrio graduado hasta 2000 cc
   (una marca cada 500, la zona de la moneda en rojo) que se llena con la
   sangre que pierde y se vacía cuando la recupera; al subir se ve el chorro
-  que entra. Están en el retrato de cada rival, junto al jugador; la tuya,
-  al lado del papel de la ronda. En la mesa 3D también hay una al lado de
+  que entra. Están en el retrato de cada rival, junto al jugador (jugando
+  con personajes, al lado de su placa, hacia el centro, sin tapar su cara
+  ni el papel de la ronda); la tuya, al lado del papel de la ronda. En la mesa 3D también hay una al lado de
   cada duelista, con su tubo hasta el brazo (se ven con la mesa completa).
 - **Lo que se ve.** Junto al nombre de cada rival, su sangre desde 500 cc
   (por equipos, quién es el duelista); en el papel de la ronda, tu bolsa de
