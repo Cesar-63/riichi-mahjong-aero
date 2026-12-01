@@ -101,7 +101,9 @@ servidor. Es una prueba de concepto comunitaria y sin fines de lucro.
        su aviso).
      - **Cinemática al declarar riichi** (encendida por defecto; nunca con
        "reducir movimiento" del sistema): ver
-       [Cinemática de riichi](#cinemática-de-riichi).
+       [Cinemática de riichi](#cinemática-de-riichi). La misma opción
+       enciende la [cinemática del 採血](#cinemática-del-採血-te-quitan-sangre)
+       del duelo de sangre.
    - **Reglas del salón** y **Pantalla completa**.
    - **Abandonar partida**: tu asiento sigue en automático (tsumogiri) hasta
      el final y los demás lo ven como "(abandonó)". Puedes volver uniéndote
@@ -331,6 +333,8 @@ juego de fichas (normales o de vidrio).
   con personajes, al lado de su placa, hacia el centro, sin tapar su cara
   ni el papel de la ronda); la tuya, al lado del papel de la ronda. En la mesa 3D también hay una al lado de
   cada duelista, con su tubo hasta el brazo (se ven con la mesa completa).
+- **Cuando te quitan sangre**, una cinemática: ver
+  [Cinemática del 採血](#cinemática-del-採血-te-quitan-sangre).
 - **Lo que se ve.** Junto al nombre de cada rival, su sangre desde 500 cc
   (por equipos, quién es el duelista); en el papel de la ronda, tu bolsa de
   sangre. Al bajar:
@@ -349,6 +353,33 @@ juego de fichas (normales o de vidrio).
   descarte nunca alucinan, y tu mano queda fuera de los bordes oscuros. Los
   efectos se apagan en **Configuración** (*Duelo de sangre: efectos*), y con
   *movimiento reducido* en el sistema no hay alucinaciones ni latido.
+
+### Cinemática del 採血 (te quitan sangre)
+
+Cuando el pago de una mano (un ron, un tsumo o el noten de un empate) te
+quita sangre, al terminar de volar los palitos y antes de la hoja de
+resultado la mesa pasa unos 6 segundos a cámara de cine, igual de dramática
+que la del riichi: franjas negras, el cartel **採血** con tu retrato, tu
+nombre y los cc que pierdes, y la pantalla latiendo con tu corazón.
+
+1. **Tu cara de cerca**, pálida, con la cámara acercándose (tu personaje
+   aparece entero solo durante esa escena).
+2. **Por el tubo**: la cámara recorre el tubo desde tu brazo hasta tu
+   máquina, que late en rojo.
+3. **Contrapicado del depósito**: la sangre cae y el nivel sube (el
+   depósito espera a esta toma para llenarse).
+4. **El nivel**: un zoom rápido a donde se detiene, la imagen tiembla,
+   destella en rojo y aparecen en grande los cc perdidos, con cuántos llevas
+   (o *zona de la moneda*, o *Te desangraste*).
+5. **Quien te la quitó**, mirándote (por equipos, el duelista rival; sin
+   personajes, la mesa desde arriba).
+
+Es solo para quien sangra: los demás ven la mano como siempre. El servidor
+le da a la hoja de resultado unos 7 segundos más cuando un pago le quita
+sangre a un jugador (no a un bot; `BLOOD_CINEMA_SECONDS`). Un clic en la mesa
+la salta y se apaga con la misma opción que la del riichi, en
+**Configuración**. La escena **Sangre: te la quitan** del laboratorio la
+muestra.
 
 ## Muro y robos
 
@@ -749,8 +780,7 @@ detienen nada), y el turno siguiente, o la
 decisión de hacer ron, empieza entera al terminar. Un clic en la mesa la
 salta, un ron la corta, y se apaga en **Configuración**. Las tomas están en
 `public/js/three3d/cinema.js`; las escenas **Riichi y ron de un rival** (va
-último) y **Tu riichi en la última mano** del laboratorio la muestran (casilla **Cinemática de
-riichi**, con la cámara del juego).
+último) y **Tu riichi en la última mano** del laboratorio la muestran (casilla **Cinemáticas**, con la cámara del juego).
 
 Todo el movimiento está hecho por código (`public/js/three3d/characters.js`):
 los modelos solo traen un esqueleto en reposo, y la postura, la mirada, los
@@ -834,7 +864,8 @@ producción.
 
 Variables opcionales: `TURN_SECONDS` (5), `BANK_SECONDS` (10),
 `RESULT_SECONDS` (20, tiempo para cerrar la pantalla de resultado; cuenta desde que termina la mano, antes de la revelación y el pago con palitos),
-`CINEMA_SECONDS` (5, pausa de todos los relojes tras un riichi con cinemática, el de quien va último o cualquiera en la última mano; 0 la quita).
+`CINEMA_SECONDS` (5, pausa de todos los relojes tras un riichi con cinemática, el de quien va último o cualquiera en la última mano; 0 la quita),
+`BLOOD_CINEMA_SECONDS` (7, tiempo extra de la hoja de resultado cuando un pago le quita sangre a un jugador, para su cinemática; 0 lo quita).
 
 ### Costo aproximado
 
@@ -869,8 +900,8 @@ mesa 3D real para mirar las animaciones de cerca y afinarlas:
   (cielo, mar y fuego, con el brillo de las manos), y el modo Washizu (el
   inicio de mano con el agujero, una mano con fichas de vidrio, y riichi y
   ron con los ura saliendo del agujero), y el duelo de sangre (600 cc, 1200 cc
-  con una alucinación de cada tipo, 1600 cc al borde, la moneda y la
-  muerte). Salen de
+  con una alucinación de cada tipo, 1600 cc al borde, un ron que te quita
+  sangre con su cinemática, la moneda y la muerte). Salen de
   `public/lab/scenarios.json`, que arma `npm run lab:scenarios` con el motor
   del juego (manos y muros preparados, siempre iguales).
 - **Partida de exhibición**: las 13 manos de la partida entre bots elegida

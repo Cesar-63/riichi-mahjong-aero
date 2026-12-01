@@ -2,7 +2,9 @@
 // manga. A graduated glass tank on a metal stand, with a tube that runs to
 // the player's arm. The tank fills with the blood the duelist has lost (out
 // of the 2000 cc that kill) and empties when they win it back. While it
-// fills, a thin stream runs down from the tube into the tank.
+// fills, a thin stream runs down from the tube into the tank. The blood
+// drawing cinematic (#112, cinema.js) holds the player's tank where it was
+// and pours the hand's blood into it on camera.
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { BLOOD_LIMIT, COIN_FROM } from '../shared/blood.js';
 
@@ -10,6 +12,7 @@ const R = 1.15; // tank radius
 const TANK_Y = 0.6; // bottom of the tank, over the table top
 const TANK_H = 4.8; // tank height (2000 cc)
 const FILL_SPEED = 0.35; // share of the tank per second while it fills or drains
+const TUBE_GLOW = new THREE.Color(0x1a0000).r; // the tube's own glow (red, linear)
 
 // Where each machine stands, in the seat's own frame (the seat at +z,
 // looking at the table centre), by relative seat: between the rail and the
@@ -125,7 +128,8 @@ function buildTube(from, to) {
   up.y += 1.4;
   const curve = new THREE.CatmullRomCurve3([from, up, mid, to]);
   const mat = new THREE.MeshPhongMaterial({ color: 0x5a0a07, emissive: 0x1a0000, transparent: true, opacity: 0.85, shininess: 60 });
-  return new THREE.Mesh(new THREE.TubeGeometry(curve, 40, 0.09, 6, false), mat);
+  const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 40, 0.09, 6, false), mat);
+  return { mesh, curve };
 }
 
 // place(rel, x, y, z, pose): table3d's seat transform
@@ -143,19 +147,25 @@ export function createBloodMachines({ scene, onTick, place }) {
     // the tube runs from the lid to the player's arm, at the table's edge
     const arm = place(rel, Math.sign(spot.x) * 2.5, 1.4, 16.4, 'stand').p;
     const lidPos = new THREE.Vector3(0, TANK_Y + TANK_H + 0.35, 0).add(m.group.position);
-    const tube = buildTube(lidPos, arm);
+    const { mesh: tube, curve } = buildTube(lidPos, arm);
     root.add(tube);
     root.visible = false;
     scene.add(root);
-    return { root, ...m, tube, fill: 0, goal: 0, known: false };
+    // held: the tank stays where it is (a cinematic is about to pour it);
+    // speed: share of the tank per second while it moves
+    return { root, ...m, tube, curve, arm, lidPos, fill: 0, goal: 0, known: false, held: false, speed: FILL_SPEED, pulse: 0 };
   });
 
   onTick((dt, t) => {
     for (const s of seats) {
       if (!s.root.visible) continue;
-      const d = s.goal - s.fill;
-      const step = FILL_SPEED * dt;
-      s.fill = Math.abs(d) <= step ? s.goal : s.fill + Math.sign(d) * step;
+      const d = s.held ? 0 : s.goal - s.fill;
+      const step = s.speed * dt;
+      if (d) s.fill = Math.abs(d) <= step ? s.goal : s.fill + Math.sign(d) * step;
+      if (s.fill === s.goal) s.speed = FILL_SPEED;
+      // while it is poured on camera the tube throbs with the heart
+      s.pulse = d > 0 && s.speed !== FILL_SPEED ? 1 : Math.max(0, s.pulse - dt * 2);
+      s.tube.material.emissive.setRGB(TUBE_GLOW + s.pulse * (0.35 + 0.35 * Math.max(0, Math.sin(t * 7.4))), 0, 0);
       const h = Math.max(0.001, s.fill * TANK_H);
       // a little slosh on the surface while it moves
       s.liquid.scale.y = h + (d !== 0 ? Math.sin(t * 18) * 0.03 : 0);
@@ -181,6 +191,41 @@ export function createBloodMachines({ scene, onTick, place }) {
         if (!s.known) s.fill = s.goal;
         s.known = true;
       }
+    },
+    // the cinematic (#112): the tank at rel stays where it is until pour()
+    hold(rel) {
+      seats[rel].held = true;
+    },
+    // ...and then fills up to where it should be in about `secs` seconds
+    pour(rel, secs) {
+      const s = seats[rel];
+      s.held = false;
+      s.speed = Math.max(FILL_SPEED * 0.2, Math.abs(s.goal - s.fill) / Math.max(0.1, secs));
+    },
+    // back to normal (a cinematic stopped before pouring)
+    release(rel) {
+      const s = seats[rel];
+      s.held = false;
+      s.speed = FILL_SPEED;
+    },
+    // where the parts of the machine at rel are, in the world: the tank's
+    // bottom and top, its blood's surface (where it is and where it goes),
+    // the tube (a curve from the lid to the arm), towards the player view
+    parts(rel) {
+      const s = seats[rel];
+      const base = s.group.position;
+      const at = (fill) => base.clone().add(new THREE.Vector3(0, TANK_Y + Math.max(0.05, fill) * TANK_H, 0));
+      return {
+        bottom: at(0),
+        top: at(1),
+        level: () => at(s.fill),
+        goal: () => at(s.goal),
+        curve: s.curve,
+        arm: s.arm.clone(),
+        lid: s.lidPos.clone(),
+        front: new THREE.Vector3(Math.sin(s.group.rotation.y), 0, Math.cos(s.group.rotation.y)),
+        radius: R,
+      };
     },
   };
 }

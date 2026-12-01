@@ -2140,3 +2140,48 @@ body:has(#modal.coin) #hud3d :is(.bottom-left, .actions, .ask, .autobar) { visib
 .cine.flash .cine-flash { opacity: .75; transition: none; }
 /* during a cinematic the HUD keeps only what the player may need to act on */
 #hud3d.cinema :is(.band, .portraits, .roundinfo, .callouts, .autobar, .cat-bubble) { visibility: hidden; }
+
+/* ------------------------------------------------ blood drawing cinematic (#112)
+   The same bars and card (採血), dyed in blood; the screen beats with the
+   heart, a red flash when the tank stops and the cc lost, big, in the middle. */
+.cine.blood .cine-card {
+  background: linear-gradient(100deg, rgba(40, 2, 2, .94) 60%, rgba(40, 2, 2, 0));
+  border-color: #8a0805;
+}
+.cine.blood .cine-card img { border-color: #8a0805; filter: saturate(.45) brightness(.92); }
+.cine.blood .cine-kanji { color: #ffe3dc; text-shadow: 0 0 calc(22 * var(--px)) rgba(170, 0, 0, .95), calc(4 * var(--px)) calc(4 * var(--px)) 0 #5a0303; }
+.cine.blood .cine-sub { color: #ff9c90; opacity: 1; }
+.cine-pulse {
+  position: absolute; inset: 0; opacity: 0;
+  background: radial-gradient(ellipse 70% 62% at 50% 50%, rgba(90, 0, 0, 0) 45%, rgba(110, 4, 4, .55) 78%, rgba(30, 0, 0, .9) 100%);
+}
+.cine.blood.on .cine-pulse { animation: cine-heart .9s ease-out infinite; }
+/* lub-dub: two beats close together, then the rest */
+@keyframes cine-heart {
+  0% { opacity: .35; }
+  10% { opacity: 1; }
+  24% { opacity: .45; }
+  34% { opacity: .85; }
+  60%, 100% { opacity: .35; }
+}
+.cine.blood .cine-flash { background: #a8060a; }
+.cine-drop {
+  position: absolute; left: 50%; top: 50%;
+  display: flex; flex-direction: column; align-items: center; line-height: 1;
+  transform: translate(-50%, -50%) scale(1.8); opacity: 0;
+  transition: transform .22s cubic-bezier(.2, .9, .3, 1.2), opacity .15s;
+}
+.cine.drop .cine-drop { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+/* down to the lower third for the last shot (a face), and out with the bars */
+.cine.drop.settle .cine-drop { top: 76%; transform: translate(-50%, -50%) scale(.55); transition-duration: .45s; }
+.cine.drop:not(.on) .cine-drop { opacity: 0; }
+.cine-drop b {
+  font-family: var(--f-mincho); font-weight: 800; font-size: calc(110 * var(--px));
+  color: #e0140e; letter-spacing: .02em;
+  text-shadow: 0 0 calc(24 * var(--px)) rgba(0, 0, 0, .9), calc(4 * var(--px)) calc(4 * var(--px)) 0 #2a0000;
+}
+.cine-drop span {
+  margin-top: calc(10 * var(--px)); font-size: calc(24 * var(--px)); font-weight: 700;
+  letter-spacing: .2em; text-transform: uppercase; color: #ffe3dc;
+  text-shadow: 0 0 calc(10 * var(--px)) #000;
+}

@@ -325,8 +325,9 @@ function showGame(v) {
       hideDoraBanner();
       if (state.view) showGame(state.view);
     };
-    // safety net in case the reveal never reports back
-    setTimeout(finish, 17000);
+    // safety net in case the reveal never reports back (in a blood duel
+    // it may end with the blood drawing cinematic, #112)
+    setTimeout(finish, v.blood ? 25000 : 17000);
     ui.winFinish = finish;
   }
   const holdModal = winKey && ui.winDone !== winKey;
@@ -421,7 +422,11 @@ function ensure3d() {
       t.setAutoSort(state.ui.autoSort);
       t.setCinema(state.ui.cinema && !reducedMotion());
       // during a cinematic the HUD keeps only what is needed to act
-      t.onCinema((on) => $('#hud3d').classList.toggle('cinema', on));
+      t.onCinema((on) => {
+        $('#hud3d').classList.toggle('cinema', on);
+        // (the blood drawing plays after the win's dora count, #112)
+        if (on) hideDoraBanner();
+      });
       t.onIntro(({ active }) => {
         // a new hand: nothing of the last one's reveal stays on screen
         if (active) hideDoraBanner();

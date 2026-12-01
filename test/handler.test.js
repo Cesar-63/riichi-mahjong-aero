@@ -347,6 +347,55 @@ test('riichi cinematic pause: only for a dramatic riichi, and no clocks or bots 
   assert.ok(lastId(after) > lastId(found) || after.wallLeft < found.wallLeft, 'play resumes');
 });
 
+test('blood drawing (#112): when a payment draws my blood, the result waits for its cinematic', async () => {
+  const { TIMING } = await import('../server/handler.js');
+  globalThis.__mjStore = new Map();
+  const store = createStore({});
+  let now = 90_000_000;
+  const me = tokens[0];
+  let call = null;
+  let mine = null; // a result that drew my blood
+  let theirs = null; // one that drew only a bot's
+  for (let game = 0; game < 12 && !(mine && theirs); game++) {
+    const room = `bots-blood-cine-${game}`;
+    call = async (body) => (await handle({ room, ...body }, store, now)).body;
+    await call({ op: 'join', token: me, name: 'Yo', hb: true, blood: 'akagi' });
+    let before = null;
+    let key = null;
+    for (let step = 0; step < 20000 && !(mine && theirs); step++) {
+      now += 300;
+      const v = await call({ op: 'poll', token: me, hb: step % 5 === 0 });
+      if (v.status !== 'playing') break;
+      const gv = v.game;
+      const k = `${gv.round}-${gv.kyokuNum}-${gv.honba}`;
+      if (gv.phase !== 'result' && gv.phase !== 'coin') before = gv.blood.lost.slice();
+      if (gv.phase === 'result' && key !== k && before) {
+        key = k;
+        const up = gv.blood.lost.map((x, i) => x > before[i]);
+        const atResult = { gv, now };
+        if (up[gv.seat] && !mine) mine = atResult;
+        else if (!up[gv.seat] && up.some(Boolean) && !theirs && !gv.blood.dead.length) theirs = atResult;
+      }
+      if (gv.phase === 'result') {
+        if (!gv.result.ready[gv.seat]) await call({ op: 'act', token: me, action: { type: 'ok' } });
+      } else if (gv.options && gv.options.kind === 'coin') {
+        await call({ op: 'act', token: me, action: { type: 'coin', call: 'cara' } });
+      } else if (gv.options && gv.options.kind === 'turn') {
+        await call({ op: 'act', token: me, action: { type: 'discard', tile: gv.drawn ?? gv.options.discard[0] } });
+      } else if (gv.options) {
+        await call({ op: 'act', token: me, action: { type: 'pass' } });
+      }
+    }
+  }
+  assert.ok(mine, 'a hand drew my blood');
+  assert.ok(mine.gv.cinema, 'the result waits for the cinematic');
+  assert.ok(mine.gv.cinema.left > 0 && mine.gv.cinema.left <= TIMING.bloodCinemaMs);
+  assert.equal(mine.gv.cinema.total, TIMING.bloodCinemaMs);
+  assert.ok(mine.gv.clock.deadline >= mine.now + mine.gv.cinema.left + TIMING.resultMs - 1, 'the result sheet keeps its whole time');
+  assert.ok(theirs, 'a hand drew only a bot\'s blood');
+  assert.equal(theirs.gv.cinema, null, 'a bot\'s blood: nobody waits');
+});
+
 test('fill with bots: the host starts now and bots take the empty seats', async () => {
   globalThis.__mjStore = new Map();
   const store = createStore({});

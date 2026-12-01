@@ -34,3 +34,11 @@ export function bloodFate(lost, before) {
 export function bloodStage(lost) {
   return BLOOD_STAGES.filter((cc) => lost >= cc).length;
 }
+
+// The seats whose blood was drawn between two moments (cc lost per seat,
+// null for whoever does not bleed): the blood drawing cinematic (#112) is
+// for them. before null: nothing known, nobody.
+export function bled(before, after) {
+  if (!before) return [];
+  return after.flatMap((x, i) => (x !== null && before[i] !== null && before[i] !== undefined && x > before[i] ? [i] : []));
+}
