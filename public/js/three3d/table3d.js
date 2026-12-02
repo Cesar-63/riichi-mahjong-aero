@@ -1934,9 +1934,11 @@ export function createTable3D(container, { onPick, signal } = {}) {
         idle: () => !own || (!own.o.path && objects.get(own.key) === own.o),
         apply(u) {
           const t = tsubameSteps(u);
-          if (t.over > 0) {
-            mesh.position.copy(bottom.p).addScaledVector(out, gap * (1 - t.over));
-            mesh.position.y += 2.6 * t.arc;
+          if (t.raise > 0) {
+            // part of the new wall: it moves with the rest of it
+            const w = tsubameWall(u, pull, gap);
+            mesh.position.copy(bottom.p).addScaledVector(out, w.out);
+            mesh.position.y += w.up;
             mesh.quaternion.copy(bottom.q);
             return;
           }

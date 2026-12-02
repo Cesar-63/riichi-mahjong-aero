@@ -422,9 +422,10 @@ atentos:
 - **Tsubame-gaeshi** (al terminar el reparto; el reloj espera), en cinco
   pasos: el tramposo toma su muro y lo acerca; lo levanta y deja en la mesa
   la fila de abajo de las 13 pilas del centro (su mano nueva); baja el muro
-  sobre su mano vieja, que se acuesta y rellena la fila de abajo; y pasa el
-  muro nuevo por encima de la mano nueva hasta su lugar, mientras la mano
-  nueva sube a donde estaba la vieja. Es el gesto más grande.
+  sobre su mano vieja, que se acuesta y rellena la fila de abajo; levanta
+  todo el muro nuevo junto, como un solo bloque, lo pasa por encima de la
+  mano nueva y lo deja adelante, en su lugar. Recién entonces la mano nueva
+  sube a donde estaba la vieja. Es el gesto más grande.
 - **Tsumikomi:** al terminar el reparto, el tramposo empuja y alinea lo que
   queda de su fila del muro (las pilas entran y salen, alternadas; como los
   dados rompieron su muro, casi todo es muro muerto) y un dado salta y se da

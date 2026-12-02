@@ -501,7 +501,7 @@ const withTrick = (g) => {
   while (!garito(seed).prehandOptions(2).includes('tsubame')) seed++;
   const g = garito(seed);
   answer(g, { 2: 'tsubame' });
-  scenes.push({ id: 'garito-tsubame', name: 'Garito: tsubame-gaeshi', note: 'Modo garito. Al empezar la mano, el rival de enfrente hace tsubame-gaeshi: toma su muro, lo acerca, lo levanta dejando en la mesa la fila de abajo del centro (su mano nueva), lo baja sobre su mano vieja (que se acuesta y rellena la fila de abajo) y pasa el muro nuevo por encima de la mano nueva hasta su lugar.', steps: withTrick(g), length: 5600 });
+  scenes.push({ id: 'garito-tsubame', name: 'Garito: tsubame-gaeshi', note: 'Modo garito. Al empezar la mano, el rival de enfrente hace tsubame-gaeshi: toma su muro, lo acerca, lo levanta dejando en la mesa la fila de abajo del centro (su mano nueva), lo baja sobre su mano vieja (que se acuesta y rellena la fila de abajo), levanta todo el muro nuevo junto, lo pasa por encima de la mano nueva y lo deja adelante, en su lugar; después la mano nueva sube a su puesto.', steps: withTrick(g), length: 6000 });
 }
 {
   // the rival on the left deals (East 4) and loads the dice

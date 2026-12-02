@@ -24,7 +24,7 @@ export const CHEATS = {
     about: 'Armas tu tramo del muro durante el revuelto y cargas los dados para que lo rompan: te repartes un trío de dragones que además es dora. Solo siendo oya.',
   },
   tsubame: {
-    name: 'Tsubame-gaeshi', jp: '燕返し', uses: 1, when: 'prehand', secs: 3.4,
+    name: 'Tsubame-gaeshi', jp: '燕返し', uses: 1, when: 'prehand', secs: 4,
     about: 'Al armar el muro dejas una mano lista en la fila de abajo del bloque que tienes delante; después del reparto la cambias por tu mano entera: quedas en tenpai.',
   },
   oruga: {
