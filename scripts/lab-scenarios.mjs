@@ -460,39 +460,47 @@ function coinScene(lands) {
 }
 
 // ---------------------------------------------------------- modo garito
-// Each rival plays one trick (#66): the caterpillar (right), the swallow
-// return (across) and, at the next hand, the loaded dice (left).
+// One scene per trick (#66), each played by a rival: the caterpillar (on
+// the right) and the swallow return (across). The loaded dice are below.
 {
   // a deal where the rival on the right has wall in front of it and the one
   // across a row of it to make the swallow return from
-  const play = (seed) => {
+  const deal = (seed) => {
     const g = Game.create(NAMES, { cheats: true }, seeded(seed));
-    const rec = recorder();
-    rec.add(g, 900);
     tsumogiri(g, 0);
     passAll(g);
     if (g.k.turn !== 1 || !g.canCheat(1, 'oruga')) return null;
-    rec.add(g, 900);
-    // right: the caterpillar, a tile out of its own wall
-    const take = g.view(1).cheats.wall[0].id;
-    g.act(1, { type: 'cheat', kind: 'oruga', give: g.s.k.hands[1][0], take });
-    rec.add(g, 2200);
     tsumogiri(g, 1);
     passAll(g);
-    if (g.k.turn !== 2 || !g.canCheat(2, 'tsubame')) return null;
-    rec.add(g, 900);
-    // across: the swallow return, with the row of the wall in front of it
-    g.act(2, { type: 'cheat', kind: 'tsubame' });
-    return { g, rec };
+    return g.k.turn === 2 && g.canCheat(2, 'tsubame') ? seed : null;
   };
   let seed = 1;
-  while (!play(seed)) seed++;
-  const { g, rec } = play(seed);
-  rec.add(g, 2100);
-  tsumogiri(g, 2);
-  passAll(g);
-  rec.add(g, 1200);
-  scenes.push({ id: 'garito', name: 'Garito: la oruga y tsubame-gaeshi', note: 'Modo garito. El rival de la derecha hace la oruga: su fila del muro avanza como una oruga y una ficha sale hacia su mano. El de enfrente hace tsubame-gaeshi: su fila del muro salta hacia la mano mientras la mano se echa atrás.', steps: rec.steps, length: rec.end });
+  while (!deal(seed)) seed++;
+  {
+    // right: the caterpillar, a tile out of its own wall
+    const g = Game.create(NAMES, { cheats: true }, seeded(seed));
+    tsumogiri(g, 0);
+    passAll(g);
+    const rec = recorder();
+    rec.add(g, 1000);
+    const take = g.view(1).cheats.wall[0].id;
+    g.act(1, { type: 'cheat', kind: 'oruga', give: g.s.k.hands[1][0], take });
+    rec.add(g, 2400);
+    scenes.push({ id: 'garito-oruga', name: 'Garito: la oruga', note: 'Modo garito. El rival de la derecha hace la oruga: su fila del muro avanza como una oruga y una ficha sale hacia su mano.', steps: rec.steps, length: rec.end });
+  }
+  {
+    // across: the swallow return, with the row of the wall in front of it
+    const g = Game.create(NAMES, { cheats: true }, seeded(seed));
+    for (const x of [0, 1]) {
+      tsumogiri(g, x);
+      passAll(g);
+    }
+    const rec = recorder();
+    rec.add(g, 1000);
+    g.act(2, { type: 'cheat', kind: 'tsubame' });
+    rec.add(g, 2400);
+    scenes.push({ id: 'garito-tsubame', name: 'Garito: tsubame-gaeshi', note: 'Modo garito. El rival de enfrente hace tsubame-gaeshi: su fila del muro salta hacia la mano mientras la mano se echa atrás.', steps: rec.steps, length: rec.end });
+  }
 }
 {
   // the loaded dice: shown once the deal is over (here, right away)

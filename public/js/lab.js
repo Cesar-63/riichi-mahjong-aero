@@ -203,6 +203,11 @@ const PRESETS = [
   ['Rival izquierda', [-24, 9, 0], [-12, 0.5, 0]],
   ['Tus llamadas (esquina)', [13, 7, 24], [10, 0.5, 13.5]],
   ['Llamadas del rival derecho', [5, 11, -3], [13.5, 0.3, -11]],
+  // each rival's row of the wall seen from the middle of the table, with
+  // its owner behind it (the tricks of the back room, gestures.js)
+  ['Muro del rival derecho', [-3, 11, 7], [10.5, 1, 0]],
+  ['Muro del rival de enfrente', [0, 11, 5], [0, 1, -10.5]],
+  ['Muro del rival izquierdo', [3, 11, 7], [-10.5, 1, 0]],
   // the players at the table ("Personajes en la mesa")
   ['Rivales desde tu silla', [0, 14, 31], [0, 7, -16]],
   ['Rival de enfrente, de cerca', [3, 13, 2], [0, 12, -24]],

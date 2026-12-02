@@ -430,8 +430,8 @@ Por ahora nadie puede acusar: una maña no tiene castigo.
 usan la oruga cuando una ficha de su tramo los acerca a tenpai y el
 tsubame-gaeshi cuando su mano está lejos.
 
-Las escenas **Garito: la oruga y tsubame-gaeshi** y **Garito: dados
-cargados** del laboratorio muestran los gestos.
+Las escenas **Garito: la oruga**, **Garito: tsubame-gaeshi** y **Garito:
+dados cargados** del laboratorio muestran cada gesto por separado.
 
 ## Muro y robos
 
