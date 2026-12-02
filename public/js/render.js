@@ -171,6 +171,16 @@ export function showCallouts(root, v, ui) {
   ui.lastEvent = Math.max(ui.lastEvent, ...v.events.map((e) => e.id));
 }
 
+// A finished callout keeps its class (the animation ends invisible): hidden
+// with the table and shown again, the browser would replay every seat's last
+// call at once (#118). A new game starts with them cleared.
+export function clearCallouts(root) {
+  for (const el of root.querySelectorAll('.callout')) {
+    el.classList.remove('show');
+    el.innerHTML = '';
+  }
+}
+
 // ---------------------------------------------------------------- result
 
 const WIND_ES = ['Este', 'Sur', 'Oeste', 'Norte'];
