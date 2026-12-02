@@ -1,5 +1,5 @@
 import {
-  renderPartner, showCallouts, resultHTML, finalHTML, detectTileset, actionsHTML, tile,
+  renderPartner, showCallouts, clearCallouts, resultHTML, finalHTML, detectTileset, actionsHTML, tile,
 } from './render.js';
 import { sortTiles, YAKU_NAMES } from './shared/tiles.js';
 import { climateOf } from './shared/streak.js';
@@ -163,15 +163,23 @@ function showRoomTiming(data, host) {
     : `<span>Sangre: <b>${bloodLabel(bl)}</b></span>`);
 }
 
-function showLobby(data) {
-  state.view = null;
+// What the table's interface keeps per game, cleared before the next one:
+// from the lobby or sitting down at a table in town (#118).
+function resetGameUi() {
   // a new game shows its own coins and its own death
   Object.assign(state.ui, { coinSeen: null, deathShown: false });
   applyBloodScreen(null, state.ui);
   if (table3d) table3d.then((t) => t.setBlood(0));
-  // automatic play is per hand (sorting is a preference and stays)
+  // automatic play is per hand (sorting is a preference and stays); the
+  // event ids start again, so the calls already made are caught up with
   Object.assign(state.ui, { autoWin: false, noCalls: false, autoTsumogiri: false, autoHand: null, lastEvent: null });
   showAutoButtons();
+  clearCallouts($('#hud3d'));
+}
+
+function showLobby(data) {
+  state.view = null;
+  resetGameUi();
   $('#game').classList.add('hidden');
   $('#lobby').classList.remove('hidden');
   hideModal();
@@ -1250,6 +1258,7 @@ async function sitDown(table, where) {
   state.view = null;
   state.leftFinished = false;
   state.lastHb = 0;
+  resetGameUi();
   let data;
   try {
     data = await api('join', { name: state.name || 'Jugador', mode: 'classic', levels: botLevels(), timing: state.timing, wall: state.wall, tiles: state.tiles, blood: state.blood, character: where.character });
