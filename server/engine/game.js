@@ -11,6 +11,10 @@ import { nearestYakuman, yakumanPlan } from './fluid.js';
 import {
   BLOOD_LIMIT, BLOOD_UMA, COIN_FACES, bloodRate, ccLost, bloodFate,
 } from '../../public/js/shared/blood.js';
+import { CHEATS, CHEAT_KINDS, ACCUSE_FINE } from '../../public/js/shared/cheats.js';
+import {
+  ownWall, wallSlot, stackDragons, tenpaiTypes, idsFor, rewriteLog,
+} from './cheats.js';
 
 export const DEFAULT_CONFIG = {
   startScore: 25000,
@@ -28,6 +32,9 @@ export const DEFAULT_CONFIG = {
   // the seats that bleed: null = all four (each on their own). By teams,
   // one per team, and the blood only moves between those two (a duel).
   duelists: null,
+  // The back room (modo garito, shared/cheats.js): every player has a few
+  // tricks, and anybody may accuse a player of cheating
+  cheats: false,
 };
 
 function cryptoRandom() {
@@ -75,6 +82,17 @@ export class Game {
         settled: null,
       } : null,
       coin: null,
+      // modo garito: the tricks each one has left, the tsumikomi armed for
+      // the next hand, the tricks of this hand that may still be caught
+      // (open), who already accused this hand and every trick played (log)
+      cheats: cfg.cheats ? {
+        uses: SEATS.map(() => Object.fromEntries(CHEAT_KINDS.map((x) => [x, CHEATS[x].uses]))),
+        armed: [false, false, false, false],
+        open: [],
+        accused: [false, false, false, false],
+        turnUsed: null,
+        log: [],
+      } : null,
       seq: 0,
       events: [],
     };
@@ -132,6 +150,20 @@ export class Game {
       const j = Math.floor(this.rng() * (i + 1));
       [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
     }
+    // modo garito: a tsumikomi armed during the last hand stacks this
+    // deal (one per hand: the first in the order of the deal)
+    const c = this.s.cheats;
+    const stacker = c ? [0, 1, 2, 3].map((i) => (this.dealer() + i) % 4).find((x) => c.armed[x]) : undefined;
+    if (stacker !== undefined) {
+      stackDragons(tiles, (stacker - this.dealer() + 4) % 4, this.rng);
+      c.armed[stacker] = false;
+      c.uses[stacker].tsumikomi--;
+    }
+    if (c) {
+      c.open = [];
+      c.accused = [false, false, false, false];
+      c.turnUsed = null;
+    }
     const dead = tiles.splice(tiles.length - 14, 14);
     // Dice choose whose wall is broken and where (counting the dealer as 1,
     // counter-clockwise; then that many stacks from the wall's right end).
@@ -180,6 +212,7 @@ export class Game {
     if (this.s.config.wall === 'yakuman') this.fluidStart();
     this.logStart();
     this.event({ type: 'start' });
+    if (stacker !== undefined) this.suspect(stacker, 'tsumikomi');
     this.draw(this.dealer());
   }
 
@@ -471,6 +504,8 @@ export class Game {
   act(seat, a) {
     const s = this.s;
     const k = s.k;
+    if (a.type === 'cheat') return this.cheat(seat, a);
+    if (a.type === 'accuse') return this.accuse(seat, a.target);
     if (s.phase === 'turn') {
       if (k.turn !== seat) throw new Error('not your turn');
       const o = this.turnOptions(seat);
@@ -949,6 +984,166 @@ export class Game {
     this.event({ type: 'end' });
   }
 
+  // ---------------------------------------------------------------- tricks
+
+  // discards made so far this hand (the clock of the accusation windows)
+  discardTotal() {
+    return this.k.discardCount.reduce((a, b) => a + b, 0);
+  }
+
+  // Whether a seat may play a trick now (modo garito, shared/cheats.js).
+  // The dice are loaded any time before the game ends, for the next hand;
+  // the caterpillar and the swallow return in the seat's own turn, with a
+  // tile just drawn, outside riichi, one trick a turn.
+  canCheat(seat, kind) {
+    const s = this.s;
+    const c = s.cheats;
+    if (!c || !CHEATS[kind] || c.uses[seat][kind] <= 0 || s.phase === 'end') return false;
+    if (kind === 'tsumikomi') return !c.armed[seat];
+    const k = this.k;
+    if (s.phase !== 'turn' || k.turn !== seat || k.drawn === null || k.afterCall || k.riichi[seat]) return false;
+    if (c.turnUsed === s.drawSeq || k.fluid || s.config.washizu) return false;
+    if (kind === 'oruga') return ownWall(k, seat).length > 0;
+    return k.melds[seat].length === 0 && k.wall.length >= 20;
+  }
+
+  cheat(seat, a) {
+    const s = this.s;
+    const c = s.cheats;
+    const k = this.k;
+    if (!this.canCheat(seat, a.kind)) throw new Error('Ahora no puedes hacer esa maña');
+    if (a.kind === 'tsumikomi') {
+      c.armed[seat] = true;
+      return;
+    }
+    const hand = k.hands[seat];
+    if (a.kind === 'oruga') {
+      // a tile of the hand into the wall, the tile asked for out of it
+      const i = k.wall.indexOf(a.take);
+      if (!hand.includes(a.give) || i < 0 || !ownWall(k, seat).includes(i)) throw new Error('Esa ficha no está en tu tramo del muro');
+      c.turnUsed = s.drawSeq;
+      k.wall[i] = a.give;
+      hand[hand.indexOf(a.give)] = a.take;
+      if (k.drawn === a.give) k.drawn = a.take;
+      rewriteLog(k.mjai, seat, a.give, a.take);
+      c.uses[seat].oruga--;
+      return this.suspect(seat, 'oruga', { slot: wallSlot(k, i) });
+    }
+    // tsubame: the hand changes places with a row of tiles made ready, from
+    // the seat's own part of the wall if they are there, else from the
+    // rest of the live wall; the tile to throw away is the drawn one
+    const own = ownWall(k, seat).map((i) => k.wall[i]);
+    const rest = k.wall.filter((id) => !own.includes(id));
+    let types = tenpaiTypes(counts34([...hand, ...own]), this.rng);
+    if (!types) types = tenpaiTypes(counts34([...hand, ...k.wall]), this.rng);
+    if (!types) throw new Error('El muro no da para un tsubame-gaeshi');
+    c.turnUsed = s.drawSeq;
+    const junk = types.pop();
+    const ids = idsFor([...types, junk], [hand, own, rest]);
+    const out = hand.filter((id) => !ids.includes(id));
+    const into = ids.filter((id) => !hand.includes(id));
+    const done = new Set();
+    into.forEach((id, n) => {
+      k.wall[k.wall.indexOf(id)] = out[n];
+      rewriteLog(k.mjai, seat, out[n], id, done);
+    });
+    k.hands[seat] = ids;
+    k.drawn = ids[ids.length - 1];
+    c.uses[seat].tsubame--;
+    return this.suspect(seat, 'tsubame');
+  }
+
+  // A trick has just been played: it leaves its gesture on the table (the
+  // event) and may be caught until `until` discards. Each rival notices it
+  // or not now; one who did may accuse from discard `spots[x]` on (the
+  // bots do, server/handler.js; a person accuses on their own).
+  suspect(seat, kind, extra = {}) {
+    const c = this.s.cheats;
+    const total = this.discardTotal();
+    const { window, spot } = CHEATS[kind];
+    const spots = {};
+    for (const x of SEATS) {
+      if (x !== seat && this.rng() < spot) spots[x] = total + 1 + Math.floor(this.rng() * (window - 1));
+    }
+    c.open.push({ seat, kind, until: total + window, spots });
+    c.log.push({ seat, kind, caught: false, by: null });
+    this.event({ type: 'cheat', seat, kind, ...extra });
+  }
+
+  // the seat a bot that noticed a trick accuses now, or null
+  dueAccusation(seat) {
+    const c = this.s.cheats;
+    if (!c || !['turn', 'response'].includes(this.s.phase) || c.accused[seat]) return null;
+    const total = this.discardTotal();
+    const o = c.open.find((x) => x.seat !== seat && x.spots[seat] !== undefined && x.spots[seat] <= total && total <= x.until);
+    return o ? o.seat : null;
+  }
+
+  // "¡Te pillé!": right (a trick of theirs is still open), chombo for the
+  // cheat and the hand is played again; wrong, the accuser pays the fine to
+  // the accused. One accusation per player and hand.
+  accuse(seat, target) {
+    const s = this.s;
+    const c = s.cheats;
+    if (!c) throw new Error('En esta mesa no hay mañas');
+    if (!['turn', 'response'].includes(s.phase)) throw new Error('Ahora no se puede acusar');
+    if (!SEATS.includes(target) || target === seat) throw new Error('Acusación inválida');
+    if (c.accused[seat]) throw new Error('Ya acusaste en esta mano');
+    c.accused[seat] = true;
+    const total = this.discardTotal();
+    const o = c.open.find((x) => x.seat === target && total <= x.until);
+    if (!o) {
+      s.players[seat].score -= ACCUSE_FINE;
+      s.players[target].score += ACCUSE_FINE;
+      this.event({ type: 'accuse', seat, target, ok: false });
+      return;
+    }
+    const entry = c.log.findLast((x) => x.seat === target && x.kind === o.kind);
+    entry.caught = true;
+    entry.by = seat;
+    c.open = [];
+    this.event({ type: 'accuse', seat, target, ok: true });
+    this.chombo(target, seat, o.kind);
+  }
+
+  // Chombo: the cheat pays a mangan (a dealer 4000 to each; anybody else
+  // 4000 to the dealer and 2000 to the others) and the same hand is played
+  // again, with the same honba. Riichi deposits stay on the table.
+  chombo(cheat, by, kind) {
+    const s = this.s;
+    const dealer = this.dealer();
+    const deltas = [0, 0, 0, 0];
+    for (const x of SEATS) {
+      if (x === cheat) continue;
+      const p = cheat === dealer || x === dealer ? 4000 : 2000;
+      deltas[x] += p;
+      deltas[cheat] -= p;
+    }
+    this.k.pending = null;
+    this.log({ type: 'ryukyoku', deltas });
+    this.event({ type: 'draw' });
+    this.endKyoku({ type: 'draw', reason: 'chombo', abortive: true, deltas, tenpai: [], seat: cheat, by, kind }, true);
+    s.next = { round: s.round, kyokuNum: s.kyokuNum, honba: s.honba };
+  }
+
+  // What a seat sees of the tricks: its own (what it has left, whether the
+  // dice are loaded, what it may play now and the part of the wall it
+  // built, for the caterpillar) and the tricks caught so far
+  cheatView(seat) {
+    const c = this.s.cheats;
+    if (!c) return null;
+    const k = this.k;
+    const can = Object.fromEntries(CHEAT_KINDS.map((x) => [x, this.canCheat(seat, x)]));
+    return {
+      uses: c.uses[seat],
+      armed: c.armed[seat],
+      accused: c.accused[seat],
+      can,
+      wall: can.oruga ? ownWall(k, seat).map((i) => ({ id: k.wall[i], slot: wallSlot(k, i) })) : null,
+      log: c.log.map((x) => (x.caught || x.seat === seat ? x : null)).filter(Boolean),
+    };
+  }
+
   // ---------------------------------------------------------------- blood
 
   isDuelist(seat) {
@@ -1142,6 +1337,8 @@ export class Game {
         dead: s.blood.dead,
         coin: s.coin ? { seats: s.coin.seats, tosses: s.coin.tosses } : null,
       } : null,
+      // modo garito: my tricks (null outside the mode)
+      cheats: this.cheatView(seat),
       events: s.events,
       config: s.config,
     };

@@ -5,6 +5,7 @@ import { botAction, LEVELS } from './engine/bot.js';
 import { CHARACTERS, characterId, isCharacter, fillCharacters } from '../public/js/shared/characters.js';
 import { BLOOD_MODES, bled } from '../public/js/shared/blood.js';
 import { riichiDrama } from '../public/js/shared/drama.js';
+import { botCheat } from './engine/cheats.js';
 
 const env = (typeof process !== 'undefined' && process.env) || {};
 export const TIMING = {
@@ -49,6 +50,13 @@ const tilesId = (id) => (TILE_SETS.includes(id) ? id : 'normal');
 // (1000 points = 10 cc) or 'akagi' (100 cc): see engine/game.js.
 export { BLOOD_MODES };
 const bloodId = (id) => (BLOOD_MODES.includes(id) ? id : 'none');
+// The back room (modo garito, shared/cheats.js): tricks and accusations.
+// Only in practice for now: with polling, a gesture would reach some
+// players later than others and the accusation window would not be fair
+// (#66), so it plays against bots alone. It always plays with the usual
+// wall and tiles (the tricks need a wall).
+export const CHEAT_MODES = ['none', 'garito'];
+const cheatsId = (id) => (CHEAT_MODES.includes(id) ? id : 'none');
 const ROOM_TTL = 6 * 3600 * 1000;
 const LOCK_MS = 5000;
 
@@ -63,7 +71,7 @@ const keys = (code) => ({
 
 function newRoom(code) {
   // mode: 'classic' (ranked, 4 individual players) or 'teams' (2 vs 2); set by whoever opens the room
-  return { code, version: 0, status: 'lobby', mode: null, timing: 'normal', wall: 'normal', tiles: 'normal', blood: 'none', queue: [], seats: null, game: null, clock: null, deadline: null };
+  return { code, version: 0, status: 'lobby', mode: null, timing: 'normal', wall: 'normal', tiles: 'normal', blood: 'none', cheats: 'none', queue: [], seats: null, game: null, clock: null, deadline: null };
 }
 
 function cleanName(n) {
@@ -188,6 +196,11 @@ function apply(room, op, token, body, now, seen) {
       room.wall = wallId(body.wall);
       room.tiles = tilesId(body.tiles);
       room.blood = bloodId(body.blood);
+      room.cheats = cheatsId(body.cheats);
+      if (room.cheats === 'garito') {
+        room.wall = 'normal';
+        room.tiles = 'normal';
+      }
       const bots = [1, 2, 3].map((n) => newBot(n, body.levels));
       room.queue = [{ token, name, character }, ...bots];
       if (mode === 'teams') room.queue.forEach((q, i) => { q.team = i < 2 ? 'N' : 'S'; });
@@ -424,6 +437,7 @@ function startGame(room, now, seen) {
     washizu: tilesId(room.tiles) === 'washizu',
     blood: blood === 'none' ? null : blood,
     duelists,
+    cheats: isBotRoom(room.code) && cheatsId(room.cheats) === 'garito',
   }).s;
   room.clock = { bank: [0, 0, 0, 0], decisions: {}, kyokuKey: null };
   afterChange(room, new Game(room.game), now);
@@ -574,7 +588,13 @@ export async function processTimeouts(room, now, seen) {
     const [seatStr, d] = due[0];
     const seat = Number(seatStr);
     if (d.bot) {
-      g.act(seat, await botAction(g, seat, requestFor(room, seat), room.seats[seat].level, noRiichiFor(room, seat)));
+      // modo garito: a bot that noticed a trick accuses when it is its
+      // turn to decide; else it may play one of its own before it acts
+      const target = g.dueAccusation(seat);
+      const trick = target === null ? botCheat(g, seat) : null;
+      if (target !== null) g.act(seat, { type: 'accuse', target });
+      else if (trick) g.act(seat, trick);
+      else g.act(seat, await botAction(g, seat, requestFor(room, seat), room.seats[seat].level, noRiichiFor(room, seat)));
     } else {
       if (!d.auto && g.s.phase !== 'result') room.clock.bank[seat] = 0;
       g.defaultAction(seat);
@@ -641,6 +661,7 @@ function viewFor(room, token, seen, now) {
   view.wallMode = wallId(room.wall);
   view.tiles = tilesId(room.tiles);
   view.bloodMode = bloodId(room.blood);
+  view.cheatsMode = cheatsId(room.cheats);
   view.clock = dec
     ? {
       // The grace period is hidden from the displayed countdown; no limit: null
