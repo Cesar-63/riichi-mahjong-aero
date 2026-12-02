@@ -207,6 +207,7 @@ const PRESETS = [
   // its owner behind it (the tricks of the back room, gestures.js)
   ['Muro del rival derecho', [-3, 11, 7], [10.5, 1, 0]],
   ['Muro del rival de enfrente', [0, 11, 5], [0, 1, -10.5]],
+  ['Muro del rival de enfrente, de costado', [15, 13, 1], [0, 0.5, -11.5]],
   ['Muro del rival izquierdo', [3, 11, 7], [-10.5, 1, 0]],
   // the players at the table ("Personajes en la mesa")
   ['Rivales desde tu silla', [0, 14, 31], [0, 7, -16]],

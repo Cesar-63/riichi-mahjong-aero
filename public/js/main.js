@@ -8,7 +8,7 @@ import { bloodStage } from './shared/blood.js';
 import {
   BLOOD_OPTIONS, bloodButtons, bloodLabel, bloodTag, roundBloodHTML, coinHTML, showCoinTosses, applyBloodScreen, machineHTML,
 } from './blood-ui.js';
-import { CHEAT_OPTIONS, cheatButtons, trayHTML, orugaHTML, cheatNews } from './cheats-ui.js';
+import { CHEAT_OPTIONS, cheatButtons, trayHTML, orugaHTML, cheatNews, prehandHTML } from './cheats-ui.js';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -295,8 +295,10 @@ function showGame(v) {
     ui.riichiMode = ui.kanSelect = ui.chiSelect = ui.ponSelect = false;
   }
   renderHud(v, ui);
+  // modo garito: during the pause before a hand the table stays as it was
+  // (the new hand is shuffled once the tricks are picked)
   ensure3d().then((t) => {
-    if (state.view !== v) return;
+    if (state.view !== v || v.phase === 'prehand') return;
     t.update(v, ui);
   });
   const hallucinate = !!(ui.bloodFx && !reducedMotion() && v.blood);
@@ -345,6 +347,7 @@ function showGame(v) {
   if (holdModal) hideModal();
   else if (v.phase === 'result' && v.result) showModal(resultHTML(v), 'result');
   else if (v.phase === 'coin') showModal(coinHTML(v), 'coin');
+  else if (v.phase === 'prehand' && v.options) showModal(prehandHTML(v), 'prehand');
   else if (v.phase === 'end' && v.final) showModal(finalHTML(v, state.room, citySeat() ? ['Volver al pueblo', '街へ'] : undefined), 'final');
   else hideModal();
 
@@ -764,9 +767,6 @@ function trickClick(e, v, ui) {
     if (cheat.dataset.cheat === 'oruga') {
       ui.oruga = ui.oruga ? null : { take: null, give: null };
       redraw();
-    } else {
-      if (cheat.dataset.cheat === 'tsumikomi') toast('Dados cargados: tu muro se arma en la próxima mano');
-      send({ type: 'cheat', kind: cheat.dataset.cheat });
     }
     return true;
   }

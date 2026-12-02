@@ -23,6 +23,8 @@ async function hardAction(game, seat) {
 export async function botAction(game, seat, requested = null, level = 'normal', noRiichi = false) {
   const s = game.s;
   if (s.phase === 'result') return { type: 'ok' };
+  // modo garito: no trick before the hand (botCheat decides those)
+  if (s.phase === 'prehand') return { type: 'prehand', kind: null };
   // blood duel: a bot calls the coin at random
   if (s.phase === 'coin') return { type: 'coin', call: COIN_FACES[Math.floor(Math.random() * 2)] };
   const v = game.view(seat);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../server/engine/game.js';
-import { ownWall, tenpaiTypes, botCheat } from '../server/engine/cheats.js';
+import { ownWall, tenpaiTypes, botCheat, tsubameBlock } from '../server/engine/cheats.js';
 import { mjaiView, mjaiTile } from '../server/engine/mjai.js';
 import { majiangAction } from '../server/engine/majiang-bot.js';
 import { counts34, tileType, doraFromIndicator } from '../public/js/shared/tiles.js';
@@ -19,7 +19,20 @@ function mulberry32(seed) {
   };
 }
 
-const garito = (seed = 1) => Game.create(['A', 'B', 'C', 'D'], { cheats: true }, mulberry32(seed));
+// The decisions before a hand (phase 'prehand'): picks by seat, nobody
+// else plays a trick.
+function answer(g, picks = {}) {
+  while (g.s.phase === 'prehand') {
+    const x = g.pendingSeats()[0];
+    g.act(x, { type: 'prehand', kind: picks[x] ?? null });
+  }
+}
+const garito = (seed = 1, picks = {}) => {
+  const g = Game.create(['A', 'B', 'C', 'D'], { cheats: true }, mulberry32(seed));
+  answer(g, picks);
+  return g;
+};
+const indexOfSlot = (k, slot) => slot - (122 - k.wall.length - k.pops);
 
 function checkTiles(g) {
   const k = g.k;
@@ -57,29 +70,75 @@ function checkLog(g, seat) {
   for (const [name, n] of held) assert.equal(n, real.get(name) || 0, `log of seat ${seat}: ${name}`);
 }
 
-test('tsumikomi: the next deal brings a dragon triplet that is dora', () => {
+test('before the hand: tsumikomi only for the dealer; it stacks the deal and loads the dice', () => {
   for (let seed = 1; seed <= 30; seed++) {
-    const g = garito(seed);
-    const seat = seed % 4;
-    g.act(seat, { type: 'cheat', kind: 'tsumikomi' });
-    assert.equal(g.s.cheats.armed[seat], true);
-    assert.throws(() => g.act(seat, { type: 'cheat', kind: 'tsumikomi' }), /no puedes/);
-    // nothing shows until the next hand is dealt
-    assert.equal(g.s.events.some((e) => e.type === 'cheat'), false);
-    g.startKyoku();
+    const g = Game.create(['A', 'B', 'C', 'D'], { cheats: true }, mulberry32(seed));
+    assert.equal(g.s.phase, 'prehand', 'the dealer always has a choice in the first hand');
+    for (const x of [1, 2, 3]) assert.equal(g.prehandOptions(x).includes('tsumikomi'), false, 'only the dealer loads the dice');
+    assert.equal(g.view(0).options.kind, 'prehand');
+    assert.ok(g.view(0).options.tricks.includes('tsumikomi'));
+    assert.equal(g.k.hands[0].length, 0, 'nothing dealt yet');
+    assert.throws(() => g.act(0, { type: 'discard', tile: 0 }));
+    answer(g, { 0: 'tsumikomi' });
     const k = g.k;
-    const c = counts34(k.hands[seat]);
+    assert.equal(g.s.phase, 'turn');
+    const c = counts34(k.hands[0]);
     const dragon = [31, 32, 33].find((t) => c[t] >= 3);
     assert.ok(dragon !== undefined, `seed ${seed}: a dragon triplet`);
     assert.equal(doraFromIndicator(tileType(k.dead[4])), dragon, 'the triplet is dora');
-    const sum = k.dice[0] + k.dice[1];
-    assert.equal((g.dealer() + sum - 1) % 4, seat, 'the loaded dice break the cheat\'s own wall');
-    assert.equal(g.s.cheats.uses[seat].tsumikomi, CHEATS.tsumikomi.uses - 1);
-    assert.equal(g.s.cheats.armed[seat], false);
-    assert.ok(g.s.events.some((e) => e.type === 'cheat' && e.seat === seat && e.kind === 'tsumikomi'));
+    assert.equal((k.dice[0] + k.dice[1] - 1) % 4, 0, 'the loaded dice break the dealer\'s own wall');
+    assert.equal(g.s.cheats.uses[0].tsumikomi, CHEATS.tsumikomi.uses - 1);
+    assert.ok(g.s.events.some((e) => e.type === 'cheat' && e.seat === 0 && e.kind === 'tsumikomi'));
     checkTiles(g);
     for (let x = 0; x < 4; x++) checkLog(g, x);
   }
+});
+
+test('before the hand: tsubame-gaeshi swaps the whole hand with the bottom row of the block in front', () => {
+  let played = 0;
+  let without = 0;
+  for (let seed = 1; seed <= 80; seed++) {
+    const g = Game.create(['A', 'B', 'C', 'D'], { cheats: true }, mulberry32(seed));
+    for (let x = 0; x < 4; x++) {
+      if (tsubameBlock(g.k.breakStack, x)) continue;
+      without++;
+      assert.equal(g.prehandOptions(x).includes('tsubame'), false, 'no block in front: not in the air');
+    }
+    const seat = [0, 1, 2, 3].find((x) => g.prehandOptions(x).includes('tsubame'));
+    if (seat === undefined) continue;
+    played++;
+    // the same deal without the trick, to compare
+    const clean = garito(seed);
+    answer(g, { [seat]: 'tsubame' });
+    const k = g.k;
+    const e = g.s.events.find((x) => x.type === 'cheat' && x.kind === 'tsubame');
+    assert.equal(e.seat, seat);
+    assert.equal(e.stacks.length, 13);
+    e.stacks.forEach((n, i) => {
+      if (i) assert.equal(n, e.stacks[i - 1] + 1, 'a block in a row');
+      assert.equal(slotSeat(k.breakStack, 2 * n), seat, 'in front of the cheat');
+    });
+    // the cheat's whole part of the wall was live: 17 stacks, none dealt, none dead
+    const part = [];
+    for (let n = 0; n < 68; n++) if (slotSeat(k.breakStack, 2 * n) === seat) part.push(n);
+    assert.equal(part.length, 17);
+    assert.ok(part.every((n) => n >= 27 && n <= 60), 'the whole wall in front, live');
+    // the bottom row of the block holds the hand that was dealt
+    const dealt = clean.k.mjai[0].tehais[seat].slice().sort();
+    const bottom = e.stacks.map((n) => mjaiTile(k.wall[indexOfSlot(k, 2 * n + 1)])).sort();
+    assert.deepEqual(bottom, dealt);
+    // the others' deals are untouched
+    for (let x = 0; x < 4; x++) if (x !== seat) assert.deepEqual(k.mjai[0].tehais[x], clean.k.mjai[0].tehais[x]);
+    // the new hand is ready
+    const thirteen = k.hands[seat].filter((id) => !(seat === g.dealer() && id === k.drawn));
+    assert.equal(thirteen.length, 13);
+    assert.ok(g.realWaits(seat, thirteen).length > 0, `seed ${seed}: tenpai`);
+    assert.equal(g.s.cheats.uses[seat].tsubame, 0);
+    checkTiles(g);
+    for (let x = 0; x < 4; x++) checkLog(g, x);
+  }
+  assert.ok(played > 15, `played ${played}`);
+  assert.ok(without > 80, 'most of the time a seat has no whole wall in front');
 });
 
 test('oruga: a hand tile into the own part of the wall, the tile asked for out of it', () => {
@@ -114,7 +173,6 @@ test('oruga: a hand tile into the own part of the wall, the tile asked for out o
     assert.equal(slotSeat(g.k.breakStack, e.slot), seat);
     // one trick a turn
     assert.equal(g.canCheat(seat, 'oruga'), false);
-    assert.equal(g.canCheat(seat, 'tsubame'), false);
     checkTiles(g);
     checkLog(g, seat);
     // the bot still reads its hand from the log
@@ -122,44 +180,6 @@ test('oruga: a hand tile into the own part of the wall, the tile asked for out o
     assert.ok(a && ['discard', 'riichi', 'tsumo', 'ankan', 'kakan', 'kyuushu'].includes(a.type));
   }
   assert.ok(played > 20);
-});
-
-test('tsubame-gaeshi: only from the wall in front of the seat; the hand becomes tenpai', () => {
-  let played = 0;
-  let noRow = 0;
-  for (let seed = 1; seed <= 60; seed++) {
-    const g = garito(seed);
-    const seat = g.k.turn;
-    const front = ownWall(g.k, seat).map((i) => g.k.wall[i]);
-    if (front.length < 14) {
-      // no row of the wall in front: not in the air
-      noRow++;
-      assert.equal(g.canCheat(seat, 'tsubame'), false);
-      assert.equal(g.view(seat).cheats.noWall.tsubame, true);
-      assert.throws(() => g.act(seat, { type: 'cheat', kind: 'tsubame' }), /no puedes/);
-      continue;
-    }
-    if (!g.canCheat(seat, 'tsubame')) continue; // the row does not make a ready hand
-    played++;
-    const before = g.k.hands[seat].slice();
-    g.act(seat, { type: 'cheat', kind: 'tsubame' });
-    const k = g.k;
-    // every tile that came into the hand was in the wall in front of the seat
-    for (const id of k.hands[seat]) assert.ok(before.includes(id) || front.includes(id), `seed ${seed}: tile from somebody else's wall`);
-    assert.equal(k.hands[seat].length, 14);
-    assert.ok(k.hands[seat].includes(k.drawn));
-    const rest = k.hands[seat].filter((id) => id !== k.drawn);
-    assert.ok(g.realWaits(seat, rest).length > 0, `seed ${seed}: tenpai after the drawn tile`);
-    assert.equal(g.turnOptions(seat).tsumo, false, 'no win out of thin air');
-    assert.ok(g.turnOptions(seat).riichi.includes(k.drawn), 'riichi right away');
-    assert.equal(g.s.cheats.uses[seat].tsubame, 0);
-    assert.equal(g.canCheat(seat, 'tsubame'), false);
-    checkTiles(g);
-    checkLog(g, seat);
-    majiangAction(g, seat);
-  }
-  assert.ok(played > 15, `played ${played}`);
-  assert.ok(noRow > 0, 'some deals leave no row in front of the dealer');
 });
 
 test('tenpaiTypes: thirteen tiles in tenpai plus a tile that does not win', () => {
@@ -186,7 +206,10 @@ test('no tricks outside the mode, in riichi, or out of uses', () => {
   const seat = g.k.turn;
   const other = (seat + 1) % 4;
   assert.equal(g.canCheat(other, 'oruga'), false, 'only in the own turn');
-  assert.equal(g.canCheat(other, 'tsumikomi'), true, 'the dice, any time');
+  // the tricks of the start of a hand are never played in a turn
+  assert.equal(g.canCheat(seat, 'tsumikomi'), false);
+  assert.equal(g.canCheat(seat, 'tsubame'), false);
+  assert.throws(() => g.act(seat, { type: 'cheat', kind: 'tsubame' }), /no puedes/);
   g.k.riichi[seat] = { double: false, ippatsu: true };
   assert.equal(g.canCheat(seat, 'oruga'), false);
   g.k.riichi[seat] = null;
@@ -200,6 +223,7 @@ test('no tricks outside the mode, in riichi, or out of uses', () => {
 
 test('bots play their tricks and the games stay sound', () => {
   let tricks = 0;
+  let before = 0;
   for (let seed = 1; seed <= 12; seed++) {
     const rng = mulberry32(seed);
     const g = garito(seed + 100);
@@ -209,7 +233,8 @@ test('bots play their tricks and the games stay sound', () => {
       const trick = botCheat(g, seat, rng);
       if (trick) {
         g.act(seat, trick);
-        if (trick.kind !== 'tsumikomi') tricks++;
+        if (trick.type === 'cheat') tricks++;
+        if (trick.type === 'prehand' && trick.kind) before++;
         if (g.s.phase !== 'result' && g.s.phase !== 'end') checkLog(g, seat);
       } else if (g.s.phase === 'turn') {
         const o = g.turnOptions(seat);
@@ -219,7 +244,8 @@ test('bots play their tricks and the games stay sound', () => {
       if (!['result', 'end', 'coin'].includes(g.s.phase)) checkTiles(g);
     }
   }
-  assert.ok(tricks > 0, 'bots cheat');
+  assert.ok(tricks > 0, 'bots use the caterpillar');
+  assert.ok(before > 0, 'and the tricks before a hand');
 });
 
 test('practice room in modo garito: tricks, the usual wall, view of my tricks', async () => {
@@ -233,15 +259,22 @@ test('practice room in modo garito: tricks, the usual wall, view of my tricks', 
   assert.equal(v.game.wallMode, 'normal');
   assert.equal(v.game.tiles, 'normal');
   assert.ok(v.game.cheats.uses);
-  const armed = await call({ op: 'act', action: { type: 'cheat', kind: 'tsumikomi' } });
-  assert.equal(armed.error, undefined);
-  assert.equal(armed.game.cheats.armed, true);
+  // before the first hand: a pause only if I have a trick to pick
+  if (v.game.phase === 'prehand') {
+    assert.equal(v.game.options.kind, 'prehand');
+    assert.ok(v.game.options.tricks.length > 0);
+    assert.equal(v.game.intro, null, 'the shuffle waits for the choice');
+    const after = await call({ op: 'act', action: { type: 'prehand', kind: v.game.options.tricks[0] } });
+    assert.equal(after.error, undefined);
+    assert.notEqual(after.game.phase, 'prehand');
+    assert.ok(after.game.intro);
+  } else assert.ok(v.game.intro);
   // not in rooms with people
   const room = await call({ op: 'join', name: 'Yo', cheats: 'garito' }, 'sala');
   assert.equal(room.status, 'lobby');
 });
 
-test('practice by teams in modo garito: my tricks through the server, nobody accuses', async () => {
+test('practice by teams in modo garito: my tricks through the server, before the hands too', async () => {
   globalThis.__mjStore = new Map();
   const store = createStore({});
   let now = 7_000_000;
@@ -251,23 +284,27 @@ test('practice by teams in modo garito: my tricks through the server, nobody acc
   const me = v.game.seat;
   let accusations = 0;
   let myTricks = 0;
+  let myBefore = 0;
   for (let step = 0; step < 4000 && v.status === 'playing'; step++) {
     now += 700;
     v = await call({ op: 'poll', hb: step % 5 === 0 });
     if (v.status !== 'playing') break;
     const gv = v.game;
     for (const e of gv.events) if (e.type === 'accuse') accusations++;
-    if (gv.phase === 'result') {
+    if (gv.options && gv.options.kind === 'prehand') {
+      // every trick I am offered before a hand
+      const kind = gv.options.tricks[0] || null;
+      v = await call({ op: 'act', action: { type: 'prehand', kind } });
+      assert.equal(v.error, undefined);
+      if (kind) myBefore++;
+    } else if (gv.phase === 'result') {
       if (!gv.result.ready[me]) v = await call({ op: 'act', action: { type: 'ok' } });
     } else if (gv.options && gv.options.kind === 'turn') {
       // every trick I can play, every time
-      for (const kind of ['tsubame', 'oruga', 'tsumikomi']) {
-        if (!gv.cheats.can[kind]) continue;
-        const action = kind === 'oruga' ? { type: 'cheat', kind, take: gv.cheats.wall[0].id, give: gv.drawn } : { type: 'cheat', kind };
-        v = await call({ op: 'act', action });
+      if (gv.cheats.can.oruga) {
+        v = await call({ op: 'act', action: { type: 'cheat', kind: 'oruga', take: gv.cheats.wall[0].id, give: gv.drawn } });
         assert.equal(v.error, undefined);
         myTricks++;
-        break;
       }
       if (v.game && v.game.options && v.game.options.kind === 'turn') {
         v = await call({ op: 'act', action: { type: 'discard', tile: v.game.drawn ?? v.game.options.discard[0] } });
@@ -276,5 +313,7 @@ test('practice by teams in modo garito: my tricks through the server, nobody acc
     else if (gv.options) v = await call({ op: 'act', action: { type: 'coin', call: gv.options.faces[0] } });
   }
   assert.ok(myTricks > 0);
+  // (whether I am offered a trick before some hand depends on the seats
+  // and the dice: myBefore may be 0; when I am, picking it works, above)
   assert.equal(accusations, 0);
 });

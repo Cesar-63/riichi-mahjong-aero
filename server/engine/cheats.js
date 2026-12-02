@@ -2,7 +2,7 @@
 // of the engine that move tiles behind the rules' back. Game (game.js)
 // validates each trick and calls these.
 import { tileType, counts34 } from '../../public/js/shared/tiles.js';
-import { slotSeat } from '../../public/js/shared/cheats.js';
+import { slotSeat, STACKS } from '../../public/js/shared/cheats.js';
 import { waits, isAgari, shanten } from './hand.js';
 import { mjaiTile } from './mjai.js';
 
@@ -19,6 +19,23 @@ export function ownWall(k, seat) {
 
 // The physical slot of k.wall[i] (shared/tiles.js).
 export const wallSlot = (k, i) => 122 - k.wall.length - k.pops + i;
+
+// Tsubame-gaeshi: the block of the wall in front of a seat whose bottom row
+// becomes its hand. Only with the seat's whole part of the wall live in
+// front of it: all its 17 stacks still there once the hand starts. Stacks
+// count from the break in draw order (stack n holds slots 2n and 2n + 1);
+// the deal and the dealer's first draw take stacks 0..26 and the dead wall
+// is stacks 61..67. The block is the TSUBAME_STACKS stacks in the middle
+// of that part (one per tile of the hand). Returns them, or null.
+export const TSUBAME_STACKS = 13;
+export function tsubameBlock(breakStack, seat) {
+  const mine = [];
+  for (let n = 0; n < 4 * STACKS; n++) if (slotSeat(breakStack, 2 * n) === seat) mine.push(n);
+  if (mine.some((n) => n < 27 || n > 60)) return null;
+  mine.sort((a, b) => a - b);
+  const from = (mine.length - TSUBAME_STACKS) >> 1;
+  return mine.slice(from, from + TSUBAME_STACKS);
+}
 
 // Tsumikomi with loaded dice (ドラ爆): before the deal, three copies of a
 // dragon go into the 13 tiles a seat is dealt and the first dora indicator
@@ -147,45 +164,39 @@ export function rewriteLog(log, seat, from, to, done = new Set()) {
 
 // ------------------------------------------------------------------- bots
 
-// What a bot does with its tricks, now and then: the dice before a hand
-// (during the result), the caterpillar when it brings a tile that helps,
-// the swallow return when the hand is far from tenpai. Returns the action
-// or null. rng: the source of chance.
-export const BOT_ODDS = { tsumikomi: 0.3, oruga: 0.08, tsubame: 0.05 };
+// What a bot does with its tricks, now and then: before a hand, the
+// tsumikomi (as the dealer) or the swallow return when it can; in its turn,
+// the caterpillar when a tile of its own wall brings it nearer to tenpai.
+// Returns the action or null (before a hand, always an answer).
+export const BOT_ODDS = { tsumikomi: 0.35, tsubame: 0.25, oruga: 0.08 };
 export function botCheat(g, seat, rng = Math.random) {
   const s = g.s;
-  const c = s.cheats;
-  if (!c) return null;
-  const uses = c.uses[seat];
-  if (s.phase === 'result') {
-    if (uses.tsumikomi > 0 && !c.armed[seat] && !s.result.gameEnds && rng() < BOT_ODDS.tsumikomi) return { type: 'cheat', kind: 'tsumikomi' };
-    return null;
+  if (!s.cheats) return null;
+  if (s.phase === 'prehand') {
+    const kind = g.prehandOptions(seat).find((x) => rng() < BOT_ODDS[x]) || null;
+    return { type: 'prehand', kind };
   }
-  if (!g.canCheat(seat, 'oruga') && !g.canCheat(seat, 'tsubame')) return null;
+  if (!g.canCheat(seat, 'oruga') || rng() >= BOT_ODDS.oruga) return null;
   const k = g.k;
   const hand = k.hands[seat];
   const now = shanten(counts34(hand), k.melds[seat].length);
-  if (g.canCheat(seat, 'tsubame') && now >= 2 && k.wall.length >= 40 && rng() < BOT_ODDS.tsubame) return { type: 'cheat', kind: 'tsubame' };
-  if (g.canCheat(seat, 'oruga') && rng() < BOT_ODDS.oruga) {
-    let best = null;
-    const ch = counts34(hand);
-    const seen = new Set();
-    for (const i of ownWall(k, seat)) {
-      const take = k.wall[i];
-      for (const give of hand) {
-        const key = `${tileType(give)}:${tileType(take)}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        ch[tileType(give)]--;
-        ch[tileType(take)]++;
-        const sh = shanten(ch, k.melds[seat].length);
-        ch[tileType(take)]--;
-        ch[tileType(give)]++;
-        // never a complete hand (that would be a tsumo out of thin air)
-        if (sh >= 0 && sh < now && (!best || sh < best.sh)) best = { sh, give, take };
-      }
+  let best = null;
+  const ch = counts34(hand);
+  const seen = new Set();
+  for (const i of ownWall(k, seat)) {
+    const take = k.wall[i];
+    for (const give of hand) {
+      const key = `${tileType(give)}:${tileType(take)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      ch[tileType(give)]--;
+      ch[tileType(take)]++;
+      const sh = shanten(ch, k.melds[seat].length);
+      ch[tileType(take)]--;
+      ch[tileType(give)]++;
+      // never a complete hand (that would be a tsumo out of thin air)
+      if (sh >= 0 && sh < now && (!best || sh < best.sh)) best = { sh, give, take };
     }
-    if (best) return { type: 'cheat', kind: 'oruga', give: best.give, take: best.take };
   }
-  return null;
+  return best ? { type: 'cheat', kind: 'oruga', give: best.give, take: best.take } : null;
 }

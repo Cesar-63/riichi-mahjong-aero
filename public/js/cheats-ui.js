@@ -16,22 +16,45 @@ export const cheatButtons = (current) => Object.entries(CHEAT_OPTIONS).map(([id,
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-// The tray on the right edge: each trick with the uses left (and whether
-// it can be played now).
+// The tray on the right edge: the caterpillar, which is played in my turn
+// (with the uses left), and how many of the tricks of the start of a hand
+// I have left (those are offered in the pause before each hand).
 export function trayHTML(v) {
   const c = v.cheats;
-  if (!c || v.phase === 'end') return '';
+  if (!c || v.phase === 'end' || v.phase === 'prehand') return '';
+  const dots = (kind) => Array.from({ length: CHEATS[kind].uses }, (_, i) => `<i class="${i < c.uses[kind] ? 'on' : ''}"></i>`).join('');
   const tricks = CHEAT_KINDS.map((kind) => {
     const t = CHEATS[kind];
-    const left = c.uses[kind];
-    const armed = kind === 'tsumikomi' && c.armed;
-    const dots = Array.from({ length: t.uses }, (_, i) => `<i class="${i < left ? 'on' : ''}"></i>`).join('');
-    const state = armed ? '<small class="armed">para la próxima mano</small>'
-      : c.noWall && c.noWall[kind] ? `<small>${kind === 'tsubame' ? 'no hay una fila de tu muro delante' : 'no queda muro delante tuyo'}</small>` : '';
-    return `<button class="paper trick${armed ? ' is-armed' : ''}" type="button" data-cheat="${kind}" ${c.can[kind] ? '' : 'disabled'} title="${esc(t.about)}">
-        <span class="es">${t.name}</span><span class="jp">${t.jp}</span><span class="dots" aria-label="Quedan ${left}">${dots}</span>${state}</button>`;
+    const left = `<span class="dots" aria-label="Quedan ${c.uses[kind]}">${dots(kind)}</span>`;
+    if (t.when === 'prehand') {
+      return `<div class="paper trick before" title="${esc(t.about)}"><span class="es">${t.name}</span><span class="jp">${t.jp}</span>${left}<small>antes de la mano</small></div>`;
+    }
+    const note = c.noWall && c.noWall[kind] ? '<small>no queda muro delante tuyo</small>' : '';
+    return `<button class="paper trick" type="button" data-cheat="${kind}" ${c.can[kind] ? '' : 'disabled'} title="${esc(t.about)}">
+        <span class="es">${t.name}</span><span class="jp">${t.jp}</span>${left}${note}</button>`;
   }).join('');
   return `<div class="tray-head">Mañas <span class="jp">手口</span></div>${tricks}`;
+}
+
+// The pause before a hand (practice): the tricks I can prepare while the
+// tiles are shuffled, or none.
+export function prehandHTML(v) {
+  const o = v.options;
+  if (!o || o.kind !== 'prehand') return '';
+  const pick = (kind) => {
+    const t = CHEATS[kind];
+    return `<button class="paper act trick-pick" type="button" data-action='${esc(JSON.stringify({ type: 'prehand', kind }))}'>
+        <span class="es">${t.name} <span class="jp">${t.jp}</span></span><small>${esc(t.about)}</small></button>`;
+  };
+  return `<div class="prehand-sheet sheet crumpled" role="dialog" aria-label="Antes de la mano">
+      <h2>Antes de la mano <span class="jp">仕込み</span></h2>
+      <p>Mientras se revuelven las fichas puedes preparar una maña.</p>
+      <div class="prehand-picks">${o.tricks.map(pick).join('')}</div>
+      <div class="prehand-foot">
+        <small>${v.clock && v.clock.deadline ? 'Si no eliges, juegas limpio.' : ''}</small>
+        <button class="paper plain act" type="button" data-action='${esc(JSON.stringify({ type: 'prehand', kind: null }))}'><span class="es">Jugar limpio</span></button>
+      </div>
+    </div>`;
 }
 
 // The caterpillar's picker: my part of the wall as it stands on the table
@@ -69,5 +92,5 @@ export function orugaHTML(v, ui) {
 // tricks of the others show only as their gestures on the table.
 export function cheatNews(v, e) {
   if (e.type !== 'cheat' || e.seat !== v.seat) return null;
-  return { oruga: 'La oruga: la fila avanzó y la ficha salió', tsubame: 'Tsubame-gaeshi: la mano cambió entera', tsumikomi: 'Muro armado y dados cargados' }[e.kind];
+  return { oruga: 'La oruga: la fila avanzó y la ficha salió', tsubame: 'Tsubame-gaeshi: tu mano cambió entera por la fila de abajo', tsumikomi: 'Muro armado y dados cargados' }[e.kind];
 }

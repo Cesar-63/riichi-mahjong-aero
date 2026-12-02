@@ -2209,8 +2209,6 @@ body:has(#modal.coin) #hud3d :is(.bottom-left, .actions, .ask, .autobar) { visib
 .trick .es { font-size: 16px; line-height: 1.15; }
 .trick .jp { font-size: 11px; }
 .trick small { font-family: var(--f-body); font-size: 11px; color: var(--ink-soft); }
-.trick small.armed { color: var(--red-ink); font-weight: 700; }
-.trick.is-armed { box-shadow: var(--shadow-seal); }
 .trick .dots { display: flex; gap: 4px; margin-top: 2px; }
 .trick .dots i { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--ink-soft); }
 .trick .dots i.on { background: var(--red); border-color: var(--red); }
@@ -2247,3 +2245,17 @@ body:has(#modal.coin) #hud3d :is(.bottom-left, .actions, .ask, .autobar) { visib
   .trick .jp { display: none; }
   .oruga .tile { --w: 24px; }
 }
+/* the pause before a hand: the tricks to prepare while the tiles are shuffled */
+#modal.prehand { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 16px; background: radial-gradient(ellipse at center, rgba(8, 7, 6, .3), rgba(8, 7, 6, .8)); }
+body:has(#modal.prehand) #hud3d :is(.bottom-left, .actions, .ask, .autobar, .tricks) { visibility: hidden; }
+.prehand-sheet { width: min(560px, calc(100vw - 32px)); padding: 16px 20px 18px; display: flex; flex-direction: column; gap: 10px; }
+.prehand-sheet h2 { margin: 0; font-family: var(--f-title); font-size: 26px; }
+.prehand-sheet h2 .jp { font-size: 15px; color: var(--ink-soft); }
+.prehand-sheet p { margin: 0; font-size: 15px; }
+.prehand-picks { display: flex; flex-direction: column; gap: 10px; }
+.trick-pick { flex-direction: column; align-items: flex-start; text-align: left; gap: 2px; padding: 10px 14px; box-shadow: var(--shadow-seal); }
+.trick-pick .es { font-size: 21px; }
+.trick-pick small { font-family: var(--f-body); font-size: 13px; color: var(--ink-soft); line-height: 1.35; }
+.prehand-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.prehand-foot small { font-size: 13px; color: var(--ink-soft); }
+.trick.before { cursor: help; opacity: .85; }

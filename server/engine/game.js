@@ -13,7 +13,7 @@ import {
 } from '../../public/js/shared/blood.js';
 import { CHEATS, CHEAT_KINDS } from '../../public/js/shared/cheats.js';
 import {
-  ownWall, wallSlot, stackDragons, tenpaiTypes, idsFor, rewriteLog,
+  ownWall, wallSlot, stackDragons, tenpaiTypes, idsFor, rewriteLog, tsubameBlock,
 } from './cheats.js';
 
 export const DEFAULT_CONFIG = {
@@ -44,8 +44,13 @@ function cryptoRandom() {
 }
 
 const SEATS = [0, 1, 2, 3];
-// live tiles a seat needs in front of it for the swallow return: a row (7 stacks)
-const TSUBAME_ROW = 14;
+// the first live stack after the break, in clockwise stack order starting
+// at seat 0's right end (see startKyoku)
+function breakStackOf(dealer, dice) {
+  const sum = dice[0] + dice[1];
+  const breakWall = (dealer + sum - 1) % 4;
+  return ((4 - breakWall) % 4) * 17 + sum;
+}
 
 export { deadSlot };
 
@@ -84,12 +89,12 @@ export class Game {
         settled: null,
       } : null,
       coin: null,
-      // modo garito: the tricks each one has left, the tsumikomi armed for
-      // the next hand, the turn a trick was last played in and every trick
-      // played (log)
+      // modo garito: the tricks each one has left, the decisions before a
+      // hand (prehand), the turn a trick was last played in and every
+      // trick played (log)
       cheats: cfg.cheats ? {
         uses: SEATS.map(() => Object.fromEntries(CHEAT_KINDS.map((x) => [x, CHEATS[x].uses]))),
-        armed: [false, false, false, false],
+        prehand: null,
         turnUsed: null,
         log: [],
       } : null,
@@ -150,29 +155,12 @@ export class Game {
       const j = Math.floor(this.rng() * (i + 1));
       [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
     }
-    // modo garito: a tsumikomi armed during the last hand stacks this
-    // deal (one per hand: the first in the order of the deal)
     const c = this.s.cheats;
-    const stacker = c ? [0, 1, 2, 3].map((i) => (this.dealer() + i) % 4).find((x) => c.armed[x]) : undefined;
-    if (stacker !== undefined) {
-      stackDragons(tiles, (stacker - this.dealer() + 4) % 4, this.rng);
-      c.armed[stacker] = false;
-      c.uses[stacker].tsumikomi--;
-    }
     if (c) c.turnUsed = null;
     const dead = tiles.splice(tiles.length - 14, 14);
     // Dice choose whose wall is broken and where (counting the dealer as 1,
     // counter-clockwise; then that many stacks from the wall's right end).
-    let dice = [1 + Math.floor(this.rng() * 6), 1 + Math.floor(this.rng() * 6)];
-    // loaded dice (tsumikomi): they always break the cheat's own wall, the
-    // one it stacked
-    if (stacker !== undefined) {
-      const fits = [];
-      for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) if ((this.dealer() + a + b - 1) % 4 === stacker) fits.push([a, b]);
-      dice = fits[Math.floor(this.rng() * fits.length)];
-    }
-    const sum = dice[0] + dice[1];
-    const breakWall = (this.dealer() + sum - 1) % 4;
+    const dice = [1 + Math.floor(this.rng() * 6), 1 + Math.floor(this.rng() * 6)];
     const four = (v) => SEATS.map(() => (typeof v === 'function' ? v() : v));
     const k = {
       wall: tiles,
@@ -181,7 +169,7 @@ export class Game {
       kanCount: 0,
       dice,
       // first live stack, in clockwise stack order starting at seat 0's right end
-      breakStack: ((4 - breakWall) % 4) * 17 + sum,
+      breakStack: breakStackOf(this.dealer(), dice),
       pops: 0, // live tiles moved to the dead wall by kans
       lastDraw: null,
       doraCount: 1,
@@ -208,15 +196,58 @@ export class Game {
     };
     this.s.k = k;
     this.s.result = null;
+    // modo garito: before the tiles are shuffled, whoever has a trick for
+    // the start of the hand decides whether to play it (phase 'prehand')
+    const seats = c ? SEATS.filter((x) => this.prehandOptions(x).length) : [];
+    if (seats.length) {
+      c.prehand = { seats, picks: {} };
+      this.s.phase = 'prehand';
+      this.event({ type: 'prehand' });
+      return;
+    }
+    this.deal();
+  }
+
+  // The deal, with the tricks picked for the start of the hand: the
+  // dealer's tsumikomi stacks its deal and loads the dice; a swallow return
+  // swaps a hand with the bottom row of the block made ready in front of it.
+  deal() {
+    const k = this.k;
+    const c = this.s.cheats;
+    const dealer = this.dealer();
+    const picks = c && c.prehand ? c.prehand.picks : {};
+    if (c) c.prehand = null;
+    const played = [];
+    if (picks[dealer] === 'tsumikomi') {
+      const tiles = [...k.wall, ...k.dead];
+      stackDragons(tiles, 0, this.rng);
+      k.wall = tiles.slice(0, 122);
+      k.dead = tiles.slice(122);
+      // loaded dice: they break the dealer's own wall, the one it stacked
+      const fits = [];
+      for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) if ((a + b - 1) % 4 === 0) fits.push([a, b]);
+      k.dice = fits[Math.floor(this.rng() * fits.length)];
+      k.breakStack = breakStackOf(dealer, k.dice);
+      c.uses[dealer].tsumikomi--;
+      played.push([dealer, 'tsumikomi', {}]);
+    }
     for (let i = 0; i < 4; i++) {
-      const seat = (this.dealer() + i) % 4;
+      const seat = (dealer + i) % 4;
       k.hands[seat] = k.wall.splice(0, 13);
+    }
+    for (const seat of SEATS) {
+      if (picks[seat] !== 'tsubame') continue;
+      // (the loaded dice may have taken the block away: the trick waits)
+      const block = tsubameBlock(k.breakStack, seat);
+      if (!block || !this.swallowReturn(seat, block)) continue;
+      c.uses[seat].tsubame--;
+      played.push([seat, 'tsubame', { stacks: block }]);
     }
     if (this.s.config.wall === 'yakuman') this.fluidStart();
     this.logStart();
     this.event({ type: 'start' });
-    if (stacker !== undefined) this.played(stacker, 'tsumikomi');
-    this.draw(this.dealer());
+    for (const [seat, kind, extra] of played) this.played(seat, kind, extra);
+    this.draw(dealer);
   }
 
   // Fluid wall ("always a yakuman", fluid.js): the hands are dealt as
@@ -492,6 +523,7 @@ export class Game {
     }
     if (s.phase === 'result') return SEATS.filter((x) => !s.result.ready[x]);
     if (s.phase === 'coin') return s.coin.seats.filter((x) => !s.coin.tosses[x]);
+    if (s.phase === 'prehand') return s.cheats.prehand.seats.filter((x) => !(x in s.cheats.prehand.picks));
     return [];
   }
 
@@ -508,6 +540,16 @@ export class Game {
     const s = this.s;
     const k = s.k;
     if (a.type === 'cheat') return this.cheat(seat, a);
+    if (s.phase === 'prehand') {
+      const p = s.cheats.prehand;
+      if (!p.seats.includes(seat) || seat in p.picks) throw new Error('no decision pending');
+      if (a.type !== 'prehand') throw new Error('bad action');
+      const kind = a.kind || null;
+      if (kind && !this.prehandOptions(seat).includes(kind)) throw new Error('Esa maña no se puede ahora');
+      p.picks[seat] = kind;
+      if (this.pendingSeats().length === 0) this.deal();
+      return;
+    }
     if (s.phase === 'turn') {
       if (k.turn !== seat) throw new Error('not your turn');
       const o = this.turnOptions(seat);
@@ -571,6 +613,7 @@ export class Game {
     if (s.phase === 'response') return this.act(seat, { type: 'pass' });
     if (s.phase === 'result') return this.act(seat, { type: 'ok' });
     if (s.phase === 'coin') return this.act(seat, { type: 'coin', call: COIN_FACES[Math.floor(this.rng() * 2)] });
+    if (s.phase === 'prehand') return this.act(seat, { type: 'prehand', kind: null });
   }
 
   discard(seat, id, riichi) {
@@ -988,55 +1031,68 @@ export class Game {
 
   // ---------------------------------------------------------------- tricks
 
-  // Whether a seat may play a trick now (modo garito, shared/cheats.js).
-  // The dice are loaded any time before the game ends, for the next hand;
-  // the caterpillar and the swallow return in the seat's own turn, with a
-  // tile just drawn, outside riichi, one trick a turn.
+  // The tricks a seat may play at the start of a hand (modo garito,
+  // shared/cheats.js): the tsumikomi only as the dealer (it throws the
+  // dice); the swallow return with its whole part of the wall live in
+  // front of it once the tiles are dealt (cheats.js tsubameBlock).
+  prehandOptions(seat) {
+    const s = this.s;
+    const c = s.cheats;
+    if (!c || s.config.washizu || s.config.wall !== 'normal') return [];
+    const out = [];
+    if (seat === this.dealer() && c.uses[seat].tsumikomi > 0) out.push('tsumikomi');
+    if (c.uses[seat].tsubame > 0 && tsubameBlock(this.k.breakStack, seat)) out.push('tsubame');
+    return out;
+  }
+
+  // Tsubame-gaeshi, as in the manga: the bottom row of the block in front
+  // of the seat was made ready while the wall was built (a ready hand from
+  // the live wall is stacked into it) and changes places with the whole
+  // hand, which fills the bottom row. Right after the deal: k.wall[i] is
+  // slot 52 + i. False if the wall makes no ready hand.
+  swallowReturn(seat, stacks) {
+    const k = this.k;
+    const pos = stacks.map((n) => 2 * n + 1 - 52);
+    const types = tenpaiTypes(counts34(k.wall), this.rng);
+    if (!types) return false;
+    types.pop(); // thirteen: the hand is ready, the draws do the rest
+    const ids = idsFor(types, [k.wall]);
+    const free = pos.filter((p) => !ids.includes(k.wall[p]));
+    for (const id of ids) {
+      const p = k.wall.indexOf(id);
+      if (pos.includes(p)) continue;
+      const q = free.shift();
+      [k.wall[p], k.wall[q]] = [k.wall[q], k.wall[p]];
+    }
+    const old = k.hands[seat];
+    k.hands[seat] = pos.map((p) => k.wall[p]);
+    pos.forEach((p, i) => {
+      k.wall[p] = old[i];
+    });
+    return true;
+  }
+
+  // Whether a seat may play a trick in its turn now: the caterpillar, with
+  // a tile just drawn, outside riichi, one trick a turn, with live wall in
+  // front of it.
   canCheat(seat, kind) {
     const s = this.s;
     const c = s.cheats;
-    if (!c || !CHEATS[kind] || c.uses[seat][kind] <= 0 || s.phase === 'end') return false;
-    if (kind === 'tsumikomi') return !c.armed[seat];
+    if (!c || kind !== 'oruga' || c.uses[seat].oruga <= 0) return false;
     const k = this.k;
     if (s.phase !== 'turn' || k.turn !== seat || k.drawn === null || k.afterCall || k.riichi[seat]) return false;
     if (c.turnUsed === s.drawSeq || k.fluid || s.config.washizu) return false;
-    if (kind === 'oruga') return ownWall(k, seat).length > 0;
-    return k.melds[seat].length === 0 && !!this.tsubamePlan(seat);
+    return ownWall(k, seat).length > 0;
   }
 
-  // Whether a trick could be played now but for the wall: the seat has no
-  // live wall left in front of it (or, for the swallow return, not a row
-  // long enough to make the hand ready from). For the tray's note.
-  noWall(seat, kind) {
-    if (kind === 'tsumikomi' || this.canCheat(seat, kind)) return false;
+  // Whether the caterpillar could be played now but for the wall: no live
+  // wall left in front of the seat. For the tray's note.
+  noWall(seat) {
     const k = this.k;
     const c = this.s.cheats;
-    const ok = c && c.uses[seat][kind] > 0 && this.s.phase === 'turn' && k.turn === seat && k.drawn !== null
-      && !k.afterCall && !k.riichi[seat] && c.turnUsed !== this.s.drawSeq && (kind === 'oruga' || k.melds[seat].length === 0);
-    return !!ok;
-  }
-
-  // The swallow return is made only from the wall in front of the seat: at
-  // least a row of TSUBAME_ROW live tiles there that, with the hand, makes
-  // a ready hand. The plan (14 tile types, the last one to throw away) is
-  // worked out with chance fixed by the draw, so the check and the trick
-  // agree; it is kept for the draw.
-  tsubamePlan(seat) {
-    const k = this.k;
-    const key = `${this.s.drawSeq}:${seat}:${k.hands[seat].join()}:${k.wall.join()}`;
-    if (this.tsubameCache && this.tsubameCache.key === key) return this.tsubameCache.types;
-    const own = ownWall(k, seat).map((i) => k.wall[i]);
-    let types = null;
-    if (own.length >= TSUBAME_ROW) {
-      let seed = (this.s.drawSeq || 0) * 4 + seat + 1;
-      const rng = () => {
-        seed = (seed * 1103515245 + 12345) % 2147483648;
-        return seed / 2147483648;
-      };
-      types = tenpaiTypes(counts34([...k.hands[seat], ...own]), rng, 200);
-    }
-    this.tsubameCache = { key, types };
-    return types;
+    if (!c || this.canCheat(seat, 'oruga')) return false;
+    return c.uses[seat].oruga > 0 && this.s.phase === 'turn' && k.turn === seat && k.drawn !== null
+      && !k.afterCall && !k.riichi[seat] && c.turnUsed !== this.s.drawSeq;
   }
 
   cheat(seat, a) {
@@ -1044,42 +1100,17 @@ export class Game {
     const c = s.cheats;
     const k = this.k;
     if (!this.canCheat(seat, a.kind)) throw new Error('Ahora no puedes hacer esa maña');
-    if (a.kind === 'tsumikomi') {
-      c.armed[seat] = true;
-      return;
-    }
+    // the caterpillar: a tile of the hand into the wall, the one asked for out of it
     const hand = k.hands[seat];
-    if (a.kind === 'oruga') {
-      // a tile of the hand into the wall, the tile asked for out of it
-      const i = k.wall.indexOf(a.take);
-      if (!hand.includes(a.give) || i < 0 || !ownWall(k, seat).includes(i)) throw new Error('Esa ficha no está en tu tramo del muro');
-      c.turnUsed = s.drawSeq;
-      k.wall[i] = a.give;
-      hand[hand.indexOf(a.give)] = a.take;
-      if (k.drawn === a.give) k.drawn = a.take;
-      rewriteLog(k.mjai, seat, a.give, a.take);
-      c.uses[seat].oruga--;
-      return this.played(seat, 'oruga', { slot: wallSlot(k, i) });
-    }
-    // tsubame: the hand changes places with the row made ready in the wall
-    // in front of the seat (never tiles from anybody else's part); the
-    // tile to throw away is the drawn one
-    const own = ownWall(k, seat).map((i) => k.wall[i]);
-    const types = this.tsubamePlan(seat).slice();
+    const i = k.wall.indexOf(a.take);
+    if (!hand.includes(a.give) || i < 0 || !ownWall(k, seat).includes(i)) throw new Error('Esa ficha no está en tu tramo del muro');
     c.turnUsed = s.drawSeq;
-    const junk = types.pop();
-    const ids = idsFor([...types, junk], [hand, own]);
-    const out = hand.filter((id) => !ids.includes(id));
-    const into = ids.filter((id) => !hand.includes(id));
-    const done = new Set();
-    into.forEach((id, n) => {
-      k.wall[k.wall.indexOf(id)] = out[n];
-      rewriteLog(k.mjai, seat, out[n], id, done);
-    });
-    k.hands[seat] = ids;
-    k.drawn = ids[ids.length - 1];
-    c.uses[seat].tsubame--;
-    return this.played(seat, 'tsubame');
+    k.wall[i] = a.give;
+    hand[hand.indexOf(a.give)] = a.take;
+    if (k.drawn === a.give) k.drawn = a.take;
+    rewriteLog(k.mjai, seat, a.give, a.take);
+    c.uses[seat].oruga--;
+    return this.played(seat, 'oruga', { slot: wallSlot(k, i) });
   }
 
   // A trick has just been played: it leaves its gesture on the table (the
@@ -1089,9 +1120,9 @@ export class Game {
     this.event({ type: 'cheat', seat, kind, ...extra });
   }
 
-  // What a seat sees of the tricks: its own (what it has left, whether the
-  // dice are loaded, what it may play now and the part of the wall it
-  // built, for the caterpillar) and the tricks it played
+  // What a seat sees of the tricks: its own (what it has left, what it may
+  // play now and the part of the wall it built, for the caterpillar) and
+  // the tricks it played
   cheatView(seat) {
     const c = this.s.cheats;
     if (!c) return null;
@@ -1099,10 +1130,9 @@ export class Game {
     const can = Object.fromEntries(CHEAT_KINDS.map((x) => [x, this.canCheat(seat, x)]));
     return {
       uses: c.uses[seat],
-      armed: c.armed[seat],
       can,
-      // tricks that only the wall missing in front of me stops now
-      noWall: Object.fromEntries(CHEAT_KINDS.map((x) => [x, this.noWall(seat, x)])),
+      // the caterpillar is stopped now only by the wall missing in front of me
+      noWall: { oruga: this.noWall(seat) },
       wall: can.oruga ? ownWall(k, seat).map((i) => ({ id: k.wall[i], slot: wallSlot(k, i) })) : null,
       log: c.log.filter((x) => x.seat === seat),
     };
@@ -1248,6 +1278,8 @@ export class Game {
       options = { kind: 'response', tile: k.pending.tile, from: k.pending.from, ...k.pending.opts[seat] };
     }
     if (s.phase === 'coin' && this.pendingSeats().includes(seat)) options = { kind: 'coin', faces: COIN_FACES };
+    // modo garito: the tricks for the start of the hand, before the shuffle
+    if (s.phase === 'prehand' && this.pendingSeats().includes(seat)) options = { kind: 'prehand', tricks: this.prehandOptions(seat) };
     const mine = k.hands[seat];
     const drawn = k.turn === seat && k.drawn !== null ? k.drawn : null;
     return {

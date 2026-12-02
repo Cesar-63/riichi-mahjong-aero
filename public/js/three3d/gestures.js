@@ -8,13 +8,19 @@
 // - oruga, the caterpillar: the row of the cheat's wall moves along a
 //   little, as a ripple from one end to the other, and comes back; the tile
 //   that comes out rises towards its hand and drops back in its place.
-// - tsubame, the swallow return: the whole row of the wall jumps up and
-//   over towards the hand while the hand leans back under it, in a blink.
+// - tsubame, the swallow return, in the five steps of the manga: the cheat
+//   takes the whole wall in front of it and pulls it in; lifts it, leaving
+//   on the table the bottom row of the block in the middle (its new hand);
+//   puts the lifted wall down on its old hand, which lies down to fill the
+//   bottom row; and takes the new wall over the new hand back to its place,
+//   while the new hand goes up to where the hand stands.
 // - tsumikomi, the loaded dice: once the deal is over the cheat squares
 //   its row of the wall (stacks pushed in and out, in turns) and a die
 //   jumps and turns over in place, as if somebody had nudged it.
 
-export const GESTURE_SECS = { oruga: 1.6, tsubame: 1.5, tsumikomi: 1.4 };
+import { CHEATS } from '../shared/cheats.js';
+
+export const GESTURE_SECS = Object.fromEntries(Object.entries(CHEATS).map(([k, t]) => [k, t.secs]));
 
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (x) => {
@@ -39,16 +45,31 @@ export function orugaTile(u) {
   return { lift: 2.4 * k, out: 1.1 * k, tilt: 0.5 * k };
 }
 
-// The swallow return: the wall row (up and towards the owner, over the
-// hand) and the hand (leaning back and sliding towards the middle, under it).
-export function tsubameWall(u, i, n) {
-  const lag = n > 1 ? (0.08 * i) / (n - 1) : 0;
-  const k = hump(u, 0.05 + lag, 0.85 + lag * 0.5);
-  return { lift: 2.2 * k, out: 1.8 * k, tilt: 0.9 * k };
+// The swallow return: how far along each step is (0..1). grab: the wall
+// comes towards the cheat; lift: it goes up, leaving the new hand on the
+// table; join: it goes over the old hand, which lies down meanwhile;
+// down: it comes down onto it; over: the new wall goes back to its place
+// (arc: how high it is on the way); stand: the new hand goes to where the
+// hand stands.
+export function tsubameSteps(u) {
+  return {
+    grab: smooth(u / 0.12),
+    lift: smooth((u - 0.13) / 0.12),
+    join: smooth((u - 0.27) / 0.15),
+    down: smooth((u - 0.43) / 0.08),
+    over: smooth((u - 0.54) / 0.3),
+    arc: hump(u, 0.54, 0.84),
+    stand: smooth((u - 0.58) / 0.24),
+  };
 }
-export function tsubameHand(u) {
-  const k = hump(u, 0.12, 0.8);
-  return { lift: 0.1 * k, out: -1.1 * k, tilt: -0.7 * k };
+const lerp = (a, b, t) => a + (b - a) * t;
+// Where a tile of each group is, as offsets from its own resting place in
+// the wall (out: towards the cheat; up), for the wall that is lifted and
+// for the old hand once it lies in the bottom row. pull: how far the wall
+// is pulled in; gap: from the wall to the hand.
+export function tsubameWall(u, pull, gap) {
+  const t = tsubameSteps(u);
+  return { out: lerp(lerp(pull * t.grab, gap, t.join), 0, t.over), up: 1.5 * t.lift * (1 - t.down) + 2.6 * t.arc };
 }
 
 // The loaded dice: the stacks of the row pushed in and out in turns (in

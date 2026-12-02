@@ -6,6 +6,7 @@ import { CHARACTERS, characterId, isCharacter, fillCharacters } from '../public/
 import { BLOOD_MODES, bled } from '../public/js/shared/blood.js';
 import { riichiDrama } from '../public/js/shared/drama.js';
 import { botCheat } from './engine/cheats.js';
+import { CHEATS } from '../public/js/shared/cheats.js';
 
 const env = (typeof process !== 'undefined' && process.env) || {};
 export const TIMING = {
@@ -23,6 +24,8 @@ export const TIMING = {
   // more time for the result sheet when a hand's payment draws a player's
   // blood, for its cinematic (#112, cinema.js BLOOD_SHOTS)
   bloodCinemaMs: Number(env.BLOOD_CINEMA_SECONDS ?? 7) * 1000,
+  // modo garito: time to pick a trick before a hand (the clock is off without a limit)
+  prehandMs: 15000,
   offlineMs: 1500, // decision time for disconnected players
   offlineAfterMs: 10000,
 };
@@ -393,7 +396,7 @@ function apply(room, op, token, body, now, seen) {
   const g = new Game(room.game);
   const dec = room.clock.decisions[seat];
   const clk = clockOf(room);
-  if (clk && dec && !dec.auto && g.s.phase !== 'result') {
+  if (clk && dec && !dec.auto && g.s.phase !== 'result' && g.s.phase !== 'prehand') {
     const over = now - dec.start - clk.turnMs - TIMING.graceMs;
     if (over > 0) room.clock.bank[seat] = Math.max(0, room.clock.bank[seat] - over);
   }
@@ -462,10 +465,16 @@ function lobbyDuelist(queue, team) {
 function afterChange(room, g, now) {
   const s = g.s;
   const key = `${s.round}-${s.kyokuNum}-${s.honba}`;
-  if (room.clock.kyokuKey !== key && s.phase !== 'result') {
+  // (the tricks before a hand are picked before the shuffle starts)
+  if (room.clock.kyokuKey !== key && s.phase !== 'result' && s.phase !== 'prehand') {
     room.clock.kyokuKey = key;
     room.clock.bank = [0, 0, 0, 0].map(() => (clockOf(room) ? clockOf(room).bankMs : 0));
     room.clock.introUntil = now + TIMING.introMs; // nobody's clock runs during the deal animation
+    // modo garito: the gestures of the tricks played with the deal come
+    // right after it; nobody's clock runs while they play
+    const start = s.events.findLastIndex((e) => e.type === 'start');
+    const tricks = s.events.slice(start + 1).filter((e) => e.type === 'cheat' && CHEATS[e.kind]);
+    room.clock.holdUntil = room.clock.introUntil + (tricks.length ? 800 + Math.max(...tricks.map((e) => CHEATS[e.kind].secs * 1000)) : 0);
     room.requests = {}; // tile ids are reused every hand
     room.noRiichi = {}; // "no riichi" is for one hand
   }
@@ -549,14 +558,14 @@ function schedule(room, now, seen) {
   const next = {};
   // Decisions taken during the deal animation or a riichi's cinematic
   // start counting when it ends.
-  const t0 = Math.max(now, room.clock.introUntil || 0, room.clock.cinemaUntil || 0);
+  const t0 = Math.max(now, room.clock.introUntil || 0, room.clock.holdUntil || 0, room.clock.cinemaUntil || 0);
   for (const seat of g.pendingSeats()) {
     if (old[seat] && old[seat].key === key) {
       next[seat] = old[seat];
       continue;
     }
     if (room.seats[seat].bot) {
-      const delay = g.s.phase === 'result' ? 0 : TIMING.botMs;
+      const delay = g.s.phase === 'result' || g.s.phase === 'prehand' ? 0 : TIMING.botMs;
       next[seat] = { key, start: t0, deadline: t0 + delay, auto: true, bot: true };
       continue;
     }
@@ -564,6 +573,7 @@ function schedule(room, now, seen) {
     let deadline;
     let auto = false;
     if (g.s.phase === 'result') deadline = t0 + (offline ? TIMING.offlineMs : TIMING.resultMs);
+    else if (g.s.phase === 'prehand') deadline = offline ? now + TIMING.offlineMs : clockOf(room) ? now + TIMING.prehandMs : null;
     else if (g.isForced(seat)) {
       deadline = t0 + TIMING.autoMs;
       auto = true;

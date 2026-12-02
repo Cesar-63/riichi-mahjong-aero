@@ -461,55 +461,56 @@ function coinScene(lands) {
 
 // ---------------------------------------------------------- modo garito
 // One scene per trick (#66), each played by a rival: the caterpillar (on
-// the right) and the swallow return (across). The loaded dice are below.
+// the right, in its turn), the swallow return (across) and the loaded dice
+// (on the left, as the dealer), these two at the start of the hand.
+const garito = (seed) => Game.create(NAMES, { cheats: true }, seeded(seed));
+// the decisions before a hand: picks by seat, nobody else plays a trick
+const answer = (g, picks = {}) => {
+  while (g.s.phase === 'prehand') {
+    const x = g.pendingSeats()[0];
+    g.act(x, { type: 'prehand', kind: picks[x] ?? null });
+  }
+};
+// a trick played with the deal: a view without its event, then with it
+const withTrick = (g) => {
+  const after = view(g);
+  return [{ at: 0, view: { ...after, events: after.events.filter((e) => e.type !== 'cheat') } }, { at: 400, view: after }];
+};
 {
-  // a deal where the rival on the right has wall in front of it and the one
-  // across a row of it to make the swallow return from
-  const deal = (seed) => {
-    const g = Game.create(NAMES, { cheats: true }, seeded(seed));
-    tsumogiri(g, 0);
-    passAll(g);
-    if (g.k.turn !== 1 || !g.canCheat(1, 'oruga')) return null;
-    tsumogiri(g, 1);
-    passAll(g);
-    return g.k.turn === 2 && g.canCheat(2, 'tsubame') ? seed : null;
-  };
+  // a deal where the rival on the right has wall in front of it at its turn
   let seed = 1;
-  while (!deal(seed)) seed++;
-  {
-    // right: the caterpillar, a tile out of its own wall
-    const g = Game.create(NAMES, { cheats: true }, seeded(seed));
+  const ready = (n) => {
+    const g = garito(n);
+    answer(g);
     tsumogiri(g, 0);
     passAll(g);
-    const rec = recorder();
-    rec.add(g, 1000);
-    const take = g.view(1).cheats.wall[0].id;
-    g.act(1, { type: 'cheat', kind: 'oruga', give: g.s.k.hands[1][0], take });
-    rec.add(g, 2400);
-    scenes.push({ id: 'garito-oruga', name: 'Garito: la oruga', note: 'Modo garito. El rival de la derecha hace la oruga: su fila del muro avanza como una oruga y una ficha sale hacia su mano.', steps: rec.steps, length: rec.end });
-  }
-  {
-    // across: the swallow return, with the row of the wall in front of it
-    const g = Game.create(NAMES, { cheats: true }, seeded(seed));
-    for (const x of [0, 1]) {
-      tsumogiri(g, x);
-      passAll(g);
-    }
-    const rec = recorder();
-    rec.add(g, 1000);
-    g.act(2, { type: 'cheat', kind: 'tsubame' });
-    rec.add(g, 2400);
-    scenes.push({ id: 'garito-tsubame', name: 'Garito: tsubame-gaeshi', note: 'Modo garito. El rival de enfrente hace tsubame-gaeshi: su fila del muro salta hacia la mano mientras la mano se echa atrás.', steps: rec.steps, length: rec.end });
-  }
+    return g.k.turn === 1 && g.canCheat(1, 'oruga') ? g : null;
+  };
+  while (!ready(seed)) seed++;
+  const g = ready(seed);
+  const rec = recorder();
+  rec.add(g, 1000);
+  const take = g.view(1).cheats.wall[0].id;
+  g.act(1, { type: 'cheat', kind: 'oruga', give: g.s.k.hands[1][0], take });
+  rec.add(g, 2400);
+  scenes.push({ id: 'garito-oruga', name: 'Garito: la oruga', note: 'Modo garito. El rival de la derecha hace la oruga en su turno: su fila del muro avanza como una oruga y una ficha sale hacia su mano.', steps: rec.steps, length: rec.end });
 }
 {
-  // the loaded dice: shown once the deal is over (here, right away)
-  const g = Game.create(NAMES, { cheats: true }, seeded(4));
-  g.s.cheats.armed[3] = true;
+  // the rival across has its whole wall live in front of it
+  let seed = 1;
+  while (!garito(seed).prehandOptions(2).includes('tsubame')) seed++;
+  const g = garito(seed);
+  answer(g, { 2: 'tsubame' });
+  scenes.push({ id: 'garito-tsubame', name: 'Garito: tsubame-gaeshi', note: 'Modo garito. Al empezar la mano, el rival de enfrente hace tsubame-gaeshi: toma su muro, lo acerca, lo levanta dejando en la mesa la fila de abajo del centro (su mano nueva), lo baja sobre su mano vieja (que se acuesta y rellena la fila de abajo) y pasa el muro nuevo por encima de la mano nueva hasta su lugar.', steps: withTrick(g), length: 5600 });
+}
+{
+  // the rival on the left deals (East 4) and loads the dice
+  const g = garito(4);
+  answer(g);
+  g.s.kyokuNum = 3;
   g.startKyoku();
-  const after = view(g);
-  const before = { ...after, events: after.events.filter((e) => e.type !== 'cheat') };
-  scenes.push({ id: 'garito-dice', name: 'Garito: dados cargados', note: 'El rival de la izquierda armó su muro y cargó los dados (tsumikomi): al terminar el reparto empuja y alinea su fila del muro, y un dado salta y se da vuelta en su sitio.', steps: [{ at: 0, view: before }, { at: 400, view: after }], length: 3600 });
+  answer(g, { 3: 'tsumikomi' });
+  scenes.push({ id: 'garito-dice', name: 'Garito: dados cargados', note: 'Modo garito. El rival de la izquierda es oya, armó su muro y cargó los dados (tsumikomi): al terminar el reparto empuja y alinea lo que queda de su fila del muro, y un dado salta y se da vuelta en su sitio.', steps: withTrick(g), length: 3600 });
 }
 
 mkdirSync(new URL('../public/lab/', import.meta.url), { recursive: true });

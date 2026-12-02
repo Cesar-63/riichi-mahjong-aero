@@ -394,21 +394,24 @@ real: con el polling actual el gesto de una trampa le llegaría tarde a unos
 jugadores y a tiempo a otros.
 
 **Las mañas.** Cada jugador (los bots también) tiene usos contados por
-partida. Se juegan desde la bandeja **Mañas · 手口** del borde derecho, que
-muestra cuántos usos te quedan (puntos rojos):
+partida. Hay dos momentos para hacer trampa:
 
-| Maña | Usos | Qué hace | Cuándo |
+- **Antes de la mano.** Si tienes una maña disponible para esa mano, el juego
+  se detiene antes del revuelto (15 s, o sin límite si la partida es *Sin
+  límite*) y te ofrece las opciones: una maña o **Jugar limpio**. Una maña
+  por mano. Si no tienes ninguna, no hay pausa.
+- **En tu turno**, desde la bandeja **Mañas · 手口** del borde derecho, que
+  muestra cuántos usos te quedan de cada una (puntos rojos).
+
+| Maña | Usos | Cuándo | Qué hace |
 | --- | --- | --- | --- |
-| **Tsumikomi · 積み込み** | 2 | Armas tu tramo del muro durante el revuelto y cargas los dados: los dados siempre rompen tu muro, y en el reparto de la mano siguiente te llegan tres copias de un dragón; el indicador de dora es el dragón anterior, así que el trío también es dora (ドラ爆). | En cualquier momento; vale para la mano siguiente (se ve *para la próxima mano*). |
-| **La oruga · キャタピラ** | 3 | Metes una ficha de tu mano por un extremo de tu tramo del muro, la fila avanza y sacas por el otro extremo la ficha que quieres. El selector muestra tu tramo del muro como está en la mesa (lo armaste tú, sabes qué hay): eliges la ficha que sale y la de tu mano que entra. | En tu turno, con la ficha robada, sin riichi. Solo si queda muro vivo delante tuyo. |
-| **Tsubame-gaeshi · 燕返し** | 1 | Cambias la mano entera por la fila preparada de tu muro: quedas en tenpai con espera abierta, y la ficha robada es la que sobra (puedes declarar riichi ahí mismo). Nunca te deja ganada. Todas las fichas nuevas salen de tu tramo del muro, nunca del de otro. | En tu turno, con la ficha robada, mano cerrada y sin riichi. Solo si tienes delante una fila de al menos 14 fichas de muro vivo (7 pilas) y con ellas se arma el tenpai. |
+| **Tsumikomi · 積み込み** | 2 | Antes de la mano, **solo si eres oya** (eres quien tira los dados). | Armas tu tramo del muro durante el revuelto y cargas los dados para que rompan tu muro: en el reparto te llegan tres copias de un dragón, y el indicador de dora es el dragón anterior, así que el trío también es dora (ドラ爆). |
+| **Tsubame-gaeshi · 燕返し** | 1 | Antes de la mano, **solo si tu muro entero** (las 17 pilas) queda vivo delante tuyo después del reparto: ni repartido ni muro muerto. Le pasa a un jugador cada mano, más o menos. | Como en *Tetsuya*: al armar el muro dejas una mano en tenpai en la fila de abajo de las 13 pilas del centro de tu tramo. Después del reparto cambias tu mano entera por esa fila; tu mano vieja queda en el muro, en su lugar. |
+| **La oruga · キャタピラ** | 3 | En tu turno, con la ficha robada, sin riichi. Solo si queda muro vivo delante tuyo. | Metes una ficha de tu mano por un extremo de tu tramo del muro, la fila avanza y sacas por el otro extremo la ficha que quieres. El selector muestra tu tramo del muro como está en la mesa (lo armaste tú, sabes qué hay): eliges la ficha que sale y la de tu mano que entra. |
 
-Las mañas que tocan el muro solo se hacen con **tu** muro delante: cuando el
-reparto o los robos ya se llevaron tu tramo, la bandeja lo dice (*no queda
-muro delante tuyo*, *no hay una fila de tu muro delante*).
-
-Una maña por turno. El servidor aplica cada maña y mueve las fichas de
-verdad entre la mano y el muro.
+Cuando el reparto o los robos ya se llevaron tu tramo, la bandeja lo dice
+(*no queda muro delante tuyo*). Una maña por turno. El servidor aplica cada
+maña y mueve las fichas de verdad entre la mano y el muro.
 
 **Toda maña deja un gesto** en la mesa 3D, que los demás pueden ver si están
 atentos:
@@ -416,8 +419,12 @@ atentos:
 - **La oruga:** la fila del muro del tramposo avanza un poco y vuelve, como
   una ola de un extremo al otro, y la ficha que sale sube hacia su mano y
   vuelve a bajar. Con personajes, su mano va a buscarla.
-- **Tsubame-gaeshi:** toda la fila del muro salta hacia la mano mientras la
-  mano se echa atrás, en un parpadeo. Es el gesto más grande.
+- **Tsubame-gaeshi** (al terminar el reparto; el reloj espera), en cinco
+  pasos: el tramposo toma su muro y lo acerca; lo levanta y deja en la mesa
+  la fila de abajo de las 13 pilas del centro (su mano nueva); baja el muro
+  sobre su mano vieja, que se acuesta y rellena la fila de abajo; y pasa el
+  muro nuevo por encima de la mano nueva hasta su lugar, mientras la mano
+  nueva sube a donde estaba la vieja. Es el gesto más grande.
 - **Tsumikomi:** al terminar el reparto, el tramposo empuja y alinea lo que
   queda de su fila del muro (las pilas entran y salen, alternadas; como los
   dados rompieron su muro, casi todo es muro muerto) y un dado salta y se da
@@ -426,9 +433,9 @@ atentos:
 Tus propias mañas se avisan; las de los demás solo se ven por su gesto.
 Por ahora nadie puede acusar: una maña no tiene castigo.
 
-**Los bots** hacen trampas de vez en cuando: cargan los dados entre manos,
-usan la oruga cuando una ficha de su tramo los acerca a tenpai y el
-tsubame-gaeshi cuando su mano está lejos.
+**Los bots** hacen trampas de vez en cuando: antes de la mano eligen el
+tsumikomi (siendo oya) o el tsubame-gaeshi cuando pueden, y en su turno
+usan la oruga cuando una ficha de su tramo los acerca a tenpai.
 
 Las escenas **Garito: la oruga**, **Garito: tsubame-gaeshi** y **Garito:
 dados cargados** del laboratorio muestran cada gesto por separado.

@@ -14,9 +14,9 @@ import { createBloodMachines } from './bloodmachine.js';
 import { createTableCat } from './tablecat.js';
 import { createCinema } from './cinema.js';
 import {
-  createGestures, GESTURE_SECS, orugaRow, orugaTile, tsubameWall, tsubameHand, tsumikomiStack, loadedDie,
+  createGestures, GESTURE_SECS, orugaRow, orugaTile, tsubameSteps, tsubameWall, tsumikomiStack, loadedDie,
 } from './gestures.js';
-import { slotSeat } from '../shared/cheats.js';
+import { slotSeat, CHEATS } from '../shared/cheats.js';
 import { TUNING } from './tuning.js';
 import { createPayments, loadPhysics } from './payments.js';
 import { CLIMATES } from './climate.js';
@@ -1878,13 +1878,93 @@ export function createTable3D(container, { onPick, signal } = {}) {
       },
     };
   }
+  // The swallow return (gestures.js tsubameSteps), in the five steps of the
+  // manga. Three groups of tiles: the wall that is lifted (the whole row
+  // but the bottom of the block), the new hand (the bottom of the block:
+  // it stays on the table and then goes up to the hand) and the old hand
+  // (the rival's hidden hand; mine is the screen overlay, so tiles coming
+  // from under the screen stand in for it), which lies down under the
+  // lifted wall and goes back with it. At the end the new hand stands
+  // where the old one stood and the old one lies where the new one lay:
+  // the tiles (face down, all alike) take their own places in that same
+  // instant, which does not show.
+  const swapQ = new THREE.Quaternion();
+  function swallowReturn(e, r, row, along, out) {
+    const pull = 1.2;
+    const gap = place(r, 0, 0, fzo(95), 'stand').p.sub(place(r, 0, 0, fzo(82) + H / 2, 'stand').p).dot(out);
+    const block = new Set((e.stacks || []).map((n) => 2 * n + 1));
+    const byRow = (a, b) => a.o.target.p.dot(along) - b.o.target.p.dot(along);
+    const fresh = row.filter((x) => block.has(x.slot)).sort(byRow);
+    const lifted = row.filter((x) => !block.has(x.slot));
+    const items = lifted.map(({ key, o }) => tileItem(key, o, along, out, (u) => tsubameWall(u, pull, gap)));
+    const old = r === 0 ? null : [...objects].filter(([key]) => new RegExp(`^h${e.seat}:\\d+$`).test(key))
+      .map(([key, o]) => ({ key, o })).sort(byRow);
+    // under the screen, towards me (for my own swallow return)
+    const below = (pose) => ({ p: pose.p.clone().addScaledVector(out, gap + 4).setY(2.6), q: place(r, 0, 0, 0, 'stand').q });
+    const pos = new THREE.Vector3();
+    fresh.forEach(({ key, o }, i) => {
+      const bottom = { p: o.target.p.clone(), q: o.target.q.clone() };
+      const hand = old && old[i] ? old[i].o.target : below(bottom);
+      // the new hand: on the table, then up to the hand
+      items.push({
+        idle: () => !o.path && objects.get(key) === o,
+        apply(u) {
+          const t = tsubameSteps(u);
+          pos.copy(bottom.p).addScaledVector(out, pull * t.grab);
+          o.obj.position.lerpVectors(pos, hand.p, t.stand);
+          o.obj.position.y += 0.5 * Math.sin(Math.PI * t.stand);
+          o.obj.quaternion.slerpQuaternions(bottom.q, hand.q, t.stand);
+        },
+        rest() {
+          o.obj.position.copy(o.target.p);
+          o.obj.quaternion.copy(o.target.q);
+        },
+      });
+      // the old hand: lies down under the lifted wall and goes back with it
+      let mesh = old && old[i] ? old[i].o.obj : null;
+      const own = old && old[i] ? old[i] : null;
+      if (!own) {
+        mesh = makeTile(null);
+        mesh.position.copy(hand.p);
+        mesh.quaternion.copy(hand.q);
+        scene.add(mesh);
+      }
+      const from = own ? { p: own.o.target.p.clone(), q: own.o.target.q.clone() } : hand;
+      items.push({
+        idle: () => !own || (!own.o.path && objects.get(own.key) === own.o),
+        apply(u) {
+          const t = tsubameSteps(u);
+          if (t.over > 0) {
+            mesh.position.copy(bottom.p).addScaledVector(out, gap * (1 - t.over));
+            mesh.position.y += 2.6 * t.arc;
+            mesh.quaternion.copy(bottom.q);
+            return;
+          }
+          pos.copy(bottom.p).addScaledVector(out, gap);
+          mesh.position.lerpVectors(from.p, pos, t.join);
+          mesh.quaternion.slerpQuaternions(from.q, swapQ.copy(bottom.q), t.join);
+        },
+        rest() {
+          if (own) {
+            mesh.position.copy(own.o.target.p);
+            mesh.quaternion.copy(own.o.target.q);
+          } else {
+            scene.remove(mesh);
+            kit.dispose(mesh);
+          }
+        },
+      });
+    });
+    return items;
+  }
+
   function playCheat(e) {
     const secs = GESTURE_SECS[e.kind];
-    // the loaded dice show once the deal is over
+    // the tricks of the start of a hand show once the deal is over
     const left = intro ? Math.max(0, intro.total - (performance.now() - intro.t0)) / 1000 : 0;
     gestures.play({
       dur: secs,
-      delay: e.kind === 'tsumikomi' ? left + 0.5 : 0,
+      delay: CHEATS[e.kind].when === 'prehand' ? left + 0.5 : 0,
       build: () => {
         const v = lastView && lastView[0];
         if (!v) return [];
@@ -1904,11 +1984,9 @@ export function createTable3D(container, { onPick, signal } = {}) {
           const pulled = row.find((x) => x.slot === e.slot) || row[row.length - 1];
           if (pulled) characters.play(r, 'draw', pulled.o.obj, 120, secs * 500);
         } else if (e.kind === 'tsubame') {
-          row.forEach(({ key, o }, i) => items.push(tileItem(key, o, along, out, (u) => tsubameWall(u, i, n))));
-          for (const [key, o] of objects) {
-            if (key.startsWith(`h${e.seat}:`)) items.push(tileItem(key, o, along, out, tsubameHand));
-          }
-          if (n) characters.play(r, 'draw', row[Math.floor(n / 2)].o.obj, 80, secs * 600);
+          items.push(...swallowReturn(e, r, row, along, out));
+          const lifted = row.filter((x) => !(e.stacks || []).includes(x.slot >> 1) || x.slot % 2 === 0);
+          if (lifted.length) characters.play(r, 'draw', lifted[lifted.length >> 1].o.obj, 60, secs * 800);
         } else {
           row.forEach(({ key, o, slot }) => items.push(tileItem(key, o, along, out, (u) => tsumikomiStack(u, slot >> 1))));
           if (n) characters.play(r, 'draw', row[0].o.obj, 120, secs * 400);
