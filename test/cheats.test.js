@@ -269,3 +269,42 @@ test('practice room in modo garito: tricks, the usual wall, view of my tricks', 
   const room = await call({ op: 'join', name: 'Yo', cheats: 'garito' }, 'sala');
   assert.equal(room.status, 'lobby');
 });
+
+test('practice by teams in modo garito: the bot teammate never accuses me', async () => {
+  globalThis.__mjStore = new Map();
+  const store = createStore({});
+  let now = 7_000_000;
+  const token = 'e'.repeat(32);
+  const call = async (body) => (await handle({ room: 'bots-garito-t', token, ...body }, store, now)).body;
+  let v = await call({ op: 'join', name: 'Yo', mode: 'teams', cheats: 'garito', timing: 'free' });
+  const me = v.game.seat;
+  const mate = v.game.players.findIndex((p, i) => i !== me && p.team === v.game.players[me].team);
+  let accusedByMate = 0;
+  let myTricks = 0;
+  for (let step = 0; step < 4000 && v.status === 'playing'; step++) {
+    now += 700;
+    v = await call({ op: 'poll', hb: step % 5 === 0 });
+    if (v.status !== 'playing') break;
+    const gv = v.game;
+    for (const e of gv.events) if (e.type === 'accuse' && e.seat === mate && e.target === me) accusedByMate++;
+    if (gv.phase === 'result') {
+      if (!gv.result.ready[me]) v = await call({ op: 'act', action: { type: 'ok' } });
+    } else if (gv.options && gv.options.kind === 'turn') {
+      // every trick I can play, every time
+      for (const kind of ['tsubame', 'oruga', 'tsumikomi']) {
+        if (!gv.cheats.can[kind]) continue;
+        const action = kind === 'oruga' ? { type: 'cheat', kind, take: gv.cheats.wall[0].id, give: gv.drawn } : { type: 'cheat', kind };
+        v = await call({ op: 'act', action });
+        assert.equal(v.error, undefined);
+        myTricks++;
+        break;
+      }
+      if (v.game && v.game.options && v.game.options.kind === 'turn') {
+        v = await call({ op: 'act', action: { type: 'discard', tile: v.game.drawn ?? v.game.options.discard[0] } });
+      }
+    } else if (gv.options && gv.options.kind !== 'coin') v = await call({ op: 'act', action: { type: 'pass' } });
+    else if (gv.options) v = await call({ op: 'act', action: { type: 'coin', call: gv.options.faces[0] } });
+  }
+  assert.ok(myTricks > 0);
+  assert.equal(accusedByMate, 0);
+});

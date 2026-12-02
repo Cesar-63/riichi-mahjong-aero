@@ -589,8 +589,10 @@ export async function processTimeouts(room, now, seen) {
     const seat = Number(seatStr);
     if (d.bot) {
       // modo garito: a bot that noticed a trick accuses when it is its
-      // turn to decide; else it may play one of its own before it acts
-      const target = g.dueAccusation(seat);
+      // turn to decide (never its teammate); else it may play one of its
+      // own before it acts
+      const seen = g.dueAccusation(seat);
+      const target = seen !== null && seen !== partnerOf(room, seat) ? seen : null;
       const trick = target === null ? botCheat(g, seat) : null;
       if (target !== null) g.act(seat, { type: 'accuse', target });
       else if (trick) g.act(seat, trick);
