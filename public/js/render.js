@@ -6,6 +6,7 @@ import {
 } from './shared/tiles.js';
 import { resultBloodHTML, finalBloodCell } from './blood-ui.js';
 import { climateOf } from './shared/streak.js';
+import { CHEATS } from './shared/cheats.js';
 
 // Tile art: FluffyStuff/riichi-mahjong-tiles layout in /tiles if present
 // (Front + face layered), a flat set via tiles/tileset.json, else CSS tiles.
@@ -110,6 +111,8 @@ function setHTML(el, html) {
 const CALL_TEXT = {
   chi: ['¡Chi!', 'チー'], pon: ['¡Pon!', 'ポン'], kan: ['¡Kan!', 'カン'],
   riichi: ['¡Riichi!', 'リーチ'], ron: ['¡Ron!', 'ロン'], tsumo: ['¡Tsumo!', 'ツモ'],
+  // modo garito: somebody accuses (right or wrong)
+  accuse: ['¡Te pillé!', '見破った'],
 };
 
 // Paper button: the label, with the Japanese term small underneath.
@@ -174,6 +177,12 @@ export function showCallouts(root, v, ui) {
 // ---------------------------------------------------------------- result
 
 const WIND_ES = ['Este', 'Sur', 'Oeste', 'Norte'];
+// modo garito: who cheated, with which trick, and who saw it
+function chomboWhy(v, r) {
+  const t = CHEATS[r.kind];
+  const trick = !t ? '' : r.kind === 'oruga' ? ' con la oruga' : ` con el ${t.name}`;
+  return `${esc(v.players[r.by].name)} pilló a ${esc(v.players[r.seat].name)}${trick}`;
+}
 // limit hands get a big stamp with their kanji faint behind it
 const LIMITS = {
   Mangan: '満貫', Haneman: '跳満', Baiman: '倍満', Sanbaiman: '三倍満',
@@ -249,12 +258,13 @@ export function resultHTML(v) {
       <ul class="r-yaku${shown.length > 4 ? ' many' : ''}">${yaku}</ul>`;
   } else {
     const n = DRAW_NAMES[r.reason] || [r.reason, r.reason];
-    const name = { exhaustive: 'Empate', nagashi: 'Nagashi Mangan', kyuushu: 'Nueve terminales', suufon: 'Cuatro vientos', suucha: 'Cuatro riichi', suukaikan: 'Cuatro kanes', sanchahou: 'Triple ron' }[r.reason] || n[1];
+    const name = { exhaustive: 'Empate', nagashi: 'Nagashi Mangan', kyuushu: 'Nueve terminales', suufon: 'Cuatro vientos', suucha: 'Cuatro riichi', suukaikan: 'Cuatro kanes', sanchahou: 'Triple ron', chombo: 'Chombo' }[r.reason] || n[1];
     const why = {
       exhaustive: 'Se acabó la pared', nagashi: 'Descartes solo de terminales y honores',
       kyuushu: `${r.seat !== undefined ? esc(v.players[r.seat].name) : 'Un jugador'} anuló la mano`,
       suufon: 'Los cuatro descartaron el mismo viento', suucha: 'Los cuatro declararon riichi',
       suukaikan: 'Cuatro kanes de jugadores distintos', sanchahou: 'Tres jugadores hicieron ron',
+      chombo: r.reason === 'chombo' ? chomboWhy(v, r) : '',
     }[r.reason] || '';
     winners = r.nagashi || [];
     let list = '';
@@ -264,6 +274,7 @@ export function resultHTML(v) {
         return `<li>${esc(pl.name)} <em>${t ? 'Tenpai' : 'Noten'}</em> <small class="jp">${t ? '聴牌' : '不聴'}</small>${r.nagashi && r.nagashi.includes(i) ? ' <small class="note">nagashi mangan</small>' : ''}</li>`;
       }).join('')}</ul>`;
     }
+    if (r.reason === 'chombo') list = `<p class="r-chombo">Paga un mangan y la mano se vuelve a jugar.</p>`;
     if (r.reason === 'kyuushu' && r.hand) list = `<div class="r-hand">${r.hand.map((x) => tile(x)).join('')}</div>`;
     body = `<div class="r-head">
         <div class="r-round">${round} · sin ganador</div>

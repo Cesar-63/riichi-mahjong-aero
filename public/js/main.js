@@ -8,6 +8,7 @@ import { bloodStage } from './shared/blood.js';
 import {
   BLOOD_OPTIONS, bloodButtons, bloodLabel, bloodTag, roundBloodHTML, coinHTML, showCoinTosses, applyBloodScreen, machineHTML,
 } from './blood-ui.js';
+import { CHEAT_OPTIONS, cheatButtons, trayHTML, orugaHTML, cheatNews } from './cheats-ui.js';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -70,6 +71,8 @@ const state = {
   wall: WALLS[store.get('mj.wall')] ? store.get('mj.wall') : 'normal',
   tiles: TILE_SETS[store.get('mj.tiles')] ? store.get('mj.tiles') : 'normal',
   blood: BLOOD_OPTIONS[store.get('mj.blood')] ? store.get('mj.blood') : 'none',
+  // modo garito (cheats-ui.js): only for practice games
+  cheats: CHEAT_OPTIONS[store.get('mj.cheats')] ? store.get('mj.cheats') : 'none',
   // who I sit at the table as (shared/characters.js)
   character: characterId(store.get('mj.character')),
   name: store.get('mj.name') || '',
@@ -301,6 +304,14 @@ function showGame(v) {
   // entering a game (a reload, joining or coming back to a room) catches up
   // with its recent events without shouting the calls made before
   if (ui.lastEvent === null) ui.lastEvent = Math.max(0, ...v.events.map((e) => e.id));
+  // modo garito: my tricks and every accusation, told as they happen
+  if (v.cheats) {
+    for (const e of v.events) {
+      if (e.id <= ui.lastEvent) continue;
+      const news = cheatNews(v, e);
+      if (news) toast(news);
+    }
+  }
   showCallouts($('#hud3d'), v, ui);
   showCoinTosses(v, ui);
   applyBloodScreen(v, ui, { effects: ui.bloodFx });
@@ -588,6 +599,11 @@ function renderHud(v, ui) {
   setIfChanged(hud.querySelector('.portraits'), portraitsHTML(v));
   setIfChanged(hud.querySelector('.roundinfo'), roundInfoHTML(v));
   setIfChanged(hud.querySelector('.actions'), actionsHTML(v, ui));
+  // modo garito: the tray of tricks, and the caterpillar's picker while it can be played
+  if (ui.oruga && !(v.cheats && v.cheats.can.oruga)) ui.oruga = null;
+  if (ui.accusing && !['turn', 'response'].includes(v.phase)) ui.accusing = false;
+  setIfChanged(hud.querySelector('.tricks'), trayHTML(v, ui));
+  setIfChanged(hud.querySelector('.oruga-slot'), orugaHTML(v, ui));
   setIfChanged(hud.querySelector('.furiten-slot'), v.furiten ? '<span class="furiten">Furiten <i class="jp">振聴</i></span>' : '');
   const mate = v.partner ? escapeHTML(v.players[v.partner.seat].name) : '';
   const asks = [];
@@ -728,6 +744,7 @@ document.addEventListener('click', (e) => {
     } else send(a);
     return;
   }
+  if (v && trickClick(e, v, ui)) return;
   const u = e.target.closest('[data-ui="lobby"]');
   if (u) {
     if (backToTown()) return;
@@ -739,6 +756,53 @@ document.addEventListener('click', (e) => {
     pollLoop();
   }
 });
+
+// Modo garito: a click in the tray of tricks or in the caterpillar's picker.
+function trickClick(e, v, ui) {
+  const redraw = () => showGame(state.view);
+  const cheat = e.target.closest('[data-cheat]');
+  if (cheat) {
+    if (cheat.dataset.cheat === 'oruga') {
+      ui.oruga = ui.oruga ? null : { take: null, give: null };
+      ui.accusing = false;
+      redraw();
+    } else {
+      if (cheat.dataset.cheat === 'tsumikomi') toast('Dados cargados: tu muro se arma en la próxima mano');
+      send({ type: 'cheat', kind: cheat.dataset.cheat });
+    }
+    return true;
+  }
+  const acc = e.target.closest('[data-accuse]');
+  if (acc) {
+    const what = acc.dataset.accuse;
+    if (what === 'on' || what === 'off') {
+      ui.accusing = what === 'on';
+      ui.oruga = null;
+      redraw();
+    } else {
+      ui.accusing = false;
+      send({ type: 'accuse', target: Number(what) });
+    }
+    return true;
+  }
+  const take = e.target.closest('[data-oruga-take]');
+  const give = e.target.closest('[data-oruga-give]');
+  if ((take || give) && ui.oruga) {
+    if (take) ui.oruga.take = Number(take.dataset.orugaTake);
+    if (give) ui.oruga.give = Number(give.dataset.orugaGive);
+    redraw();
+    return true;
+  }
+  const go = e.target.closest('[data-oruga]');
+  if (go) {
+    const pick = ui.oruga;
+    ui.oruga = null;
+    if (go.dataset.oruga === 'go' && pick) send({ type: 'cheat', kind: 'oruga', take: pick.take, give: pick.give });
+    else redraw();
+    return true;
+  }
+  return false;
+}
 
 // Joining a room, or a practice room of my own against the bots.
 $('#join').addEventListener('click', async () => {
@@ -765,7 +829,7 @@ $('#join').addEventListener('click', async () => {
   store.set('mj.room', room);
   if (!practice) $('#room').value = room;
   state.lastHb = 0;
-  await api('join', { name, mode, levels: botLevels(), timing: state.timing, wall: state.wall, tiles: state.tiles, blood: state.blood, character: state.character });
+  await api('join', { name, mode, levels: botLevels(), timing: state.timing, wall: state.wall, tiles: state.tiles, blood: state.blood, cheats: practice ? state.cheats : 'none', character: state.character });
   pollLoop();
 });
 
@@ -1079,6 +1143,19 @@ $('#w-blood').addEventListener('click', (e) => {
   if (b && b.getAttribute('aria-pressed') !== 'true') api('blood', { blood: b.dataset.blood });
 });
 showBlood();
+
+// Modo garito: only for a practice game (sent when it starts).
+function showCheats() {
+  setIfChanged($('#cheats-opts'), cheatButtons(state.cheats));
+}
+$('#cheats-opts').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cheats]');
+  if (!b) return;
+  state.cheats = b.dataset.cheats;
+  store.set('mj.cheats', state.cheats);
+  showCheats();
+});
+showCheats();
 
 // My character: sent when joining; in the waiting room a click changes it
 // for everyone to see.

@@ -169,4 +169,5 @@ export const DRAW_NAMES = {
   suucha: ['四家立直', 'Suucha Riichi'],
   suukaikan: ['四開槓', 'Suukaikan'],
   sanchahou: ['三家和', 'Sanchahou'],
+  chombo: ['錯和', 'Chombo'],
 };
