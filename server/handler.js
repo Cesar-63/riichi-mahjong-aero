@@ -50,10 +50,9 @@ const tilesId = (id) => (TILE_SETS.includes(id) ? id : 'normal');
 // (1000 points = 10 cc) or 'akagi' (100 cc): see engine/game.js.
 export { BLOOD_MODES };
 const bloodId = (id) => (BLOOD_MODES.includes(id) ? id : 'none');
-// The back room (modo garito, shared/cheats.js): tricks and accusations.
-// Only in practice for now: with polling, a gesture would reach some
-// players later than others and the accusation window would not be fair
-// (#66), so it plays against bots alone. It always plays with the usual
+// The back room (modo garito, shared/cheats.js): tricks with their
+// gestures. Only in practice for now: with polling, a gesture would reach
+// some players later than others (#66), so it plays against bots alone. It always plays with the usual
 // wall and tiles (the tricks need a wall).
 export const CHEAT_MODES = ['none', 'garito'];
 const cheatsId = (id) => (CHEAT_MODES.includes(id) ? id : 'none');
@@ -588,14 +587,9 @@ export async function processTimeouts(room, now, seen) {
     const [seatStr, d] = due[0];
     const seat = Number(seatStr);
     if (d.bot) {
-      // modo garito: a bot that noticed a trick accuses when it is its
-      // turn to decide (never its teammate); else it may play one of its
-      // own before it acts
-      const seen = g.dueAccusation(seat);
-      const target = seen !== null && seen !== partnerOf(room, seat) ? seen : null;
-      const trick = target === null ? botCheat(g, seat) : null;
-      if (target !== null) g.act(seat, { type: 'accuse', target });
-      else if (trick) g.act(seat, trick);
+      // modo garito: a bot may play one of its tricks before it acts
+      const trick = botCheat(g, seat);
+      if (trick) g.act(seat, trick);
       else g.act(seat, await botAction(g, seat, requestFor(room, seat), room.seats[seat].level, noRiichiFor(room, seat)));
     } else {
       if (!d.auto && g.s.phase !== 'result') room.clock.bank[seat] = 0;

@@ -71,7 +71,7 @@ servidor. Es una prueba de concepto comunitaria y sin fines de lucro.
    - **Práctica**: contra bots, sin código de sala; con **Con Bot 1 de
      compañero** se juega por equipos. Ver [Práctica](#práctica-contra-bots).
      En práctica también se elige **Mañas** (Sin mañas, o **Garito**: tú y
-     los bots hacen trampas y se acusan; ver
+     los bots hacen trampas; ver
      [Modo garito](#modo-garito-trampas)).
    - **Ciudad**: un pueblito en 3D para caminar hasta el jansou y sentarse
      a jugar contra bots. Ver [Ciudad](#ciudad).
@@ -391,7 +391,7 @@ Las partidas "crudas" del garito, con las trampas del mahjong de trastienda
 Garito** del menú, está apagado por defecto y siempre se juega con el muro y
 las fichas normales. Con varias personas haría falta un servidor de tiempo
 real: con el polling actual el gesto de una trampa le llegaría tarde a unos
-jugadores y a tiempo a otros, y la acusación no sería justa.
+jugadores y a tiempo a otros.
 
 **Las mañas.** Cada jugador (los bots también) tiene usos contados por
 partida. Se juegan desde la bandeja **Mañas · 手口** del borde derecho, que
@@ -423,28 +423,12 @@ atentos:
   dados rompieron su muro, casi todo es muro muerto) y un dado salta y se da
   vuelta en su sitio.
 
-**"¡Te pillé!"** El botón rojo de la bandeja: eliges a quién acusas.
-Cualquiera puede acusar mientras la ventana de una maña de ese jugador está
-abierta: 4 descartes tras la oruga o el tsumikomi, 6 tras el tsubame-gaeshi.
-Una acusación por jugador y mano.
-
-- **Si aciertas**, es **chombo** para el tramposo: paga un mangan (siendo
-  oya, 4.000 a cada uno; si no, 4.000 al oya y 2.000 a los otros dos) y la
-  mano se vuelve a jugar con los mismos honba. Los depósitos de riichi se
-  quedan en la mesa.
-- **Si te equivocas**, pagas 2.000 al acusado y la partida sigue.
-
-Las acusaciones se ven sobre la mesa (**¡Te pillé!**) y un aviso dice quién
-acusó a quién y cómo terminó. Tus propias mañas también se avisan; las de
-los demás solo se ven por su gesto.
+Tus propias mañas se avisan; las de los demás solo se ven por su gesto.
+Por ahora nadie puede acusar: una maña no tiene castigo.
 
 **Los bots** hacen trampas de vez en cuando: cargan los dados entre manos,
 usan la oruga cuando una ficha de su tramo los acerca a tenpai y el
-tsubame-gaeshi cuando su mano está lejos. Cada bot que no hizo la trampa la
-nota o no al momento (tsumikomi 18 %, oruga 20 %, tsubame-gaeshi 35 %), y si
-la notó acusa cuando le toca decidir, dentro de la ventana. Con tres rivales
-se pilla cerca de la mitad de las trampas (casi tres de cada cuatro
-tsubame-gaeshi). Los bots nunca acusan sin haber visto nada.
+tsubame-gaeshi cuando su mano está lejos.
 
 Las escenas **Garito: la oruga y tsubame-gaeshi** y **Garito: dados
 cargados** del laboratorio muestran los gestos.
@@ -1063,7 +1047,7 @@ scripts/personajes/      Arma los personajes (build.py) y sus retratos (retratos
 public/img/              Dibujos SVG del salón (lámpara, luz, humo, pared, marco, pizarra, tiza, papel arrugado, huella, chincheta)
 public/js/shared/        Modelo de fichas, lista de personajes, niveles de la racha (streak.js), reglas del duelo de sangre (blood.js), las mañas del garito (cheats.js) y registro de jugadas de la vista de transmisión (playlog.js) y qué riichi tienen cinemática (drama.js)
 public/js/blood-ui.js    Duelo de sangre en pantalla: opción, medidor, moneda, efectos
-public/js/cheats-ui.js   Modo garito en pantalla: opción, bandeja de mañas, acusación, selector de la oruga
+public/js/cheats-ui.js   Modo garito en pantalla: opción, bandeja de mañas, selector de la oruga
 public/js/three3d/       Mesa 3D (three.js); tuning.js: velocidades, tiempos y luz; climate.js: climas de la racha; hallucinate.js: alucinaciones del duelo de sangre; bloodmachine.js: sus máquinas de sangre; gestures.js: gestos de las mañas del garito; payments.js: pago con palitos (física); sticks.js: palitos del cajón y quién le paga a quién
 public/lab.html          Laboratorio de animaciones (js/lab.js, lab/scenarios.json)
 scripts/lab-scenarios.mjs  Arma las escenas del laboratorio

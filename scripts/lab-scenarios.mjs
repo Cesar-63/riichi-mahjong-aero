@@ -461,8 +461,7 @@ function coinScene(lands) {
 
 // ---------------------------------------------------------- modo garito
 // Each rival plays one trick (#66): the caterpillar (right), the swallow
-// return (across) and, at the next hand, the loaded dice (left). Then the
-// one on the left catches the one across: "¡Te pillé!" and chombo.
+// return (across) and, at the next hand, the loaded dice (left).
 {
   // a deal where the rival on the right has wall in front of it and the one
   // across a row of it to make the swallow return from
@@ -493,10 +492,7 @@ function coinScene(lands) {
   tsumogiri(g, 2);
   passAll(g);
   rec.add(g, 1200);
-  // left: "¡Te pillé!" on the one across: chombo, the hand is played again
-  g.act(3, { type: 'accuse', target: 2 });
-  rec.add(g, 2600);
-  scenes.push({ id: 'garito', name: 'Garito: la oruga y tsubame-gaeshi', note: 'Modo garito. El rival de la derecha hace la oruga: su fila del muro avanza como una oruga y una ficha sale hacia su mano. El de enfrente hace tsubame-gaeshi: su fila del muro salta hacia la mano mientras la mano se echa atrás. El de la izquierda lo vio: "¡Te pillé!" y chombo.', steps: rec.steps, length: rec.end });
+  scenes.push({ id: 'garito', name: 'Garito: la oruga y tsubame-gaeshi', note: 'Modo garito. El rival de la derecha hace la oruga: su fila del muro avanza como una oruga y una ficha sale hacia su mano. El de enfrente hace tsubame-gaeshi: su fila del muro salta hacia la mano mientras la mano se echa atrás.', steps: rec.steps, length: rec.end });
 }
 {
   // the loaded dice: shown once the deal is over (here, right away)

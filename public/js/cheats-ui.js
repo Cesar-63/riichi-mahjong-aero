@@ -1,35 +1,26 @@
 // Modo garito on screen (shared/cheats.js, engine/game.js): the option in
-// the practice menu, the tray with my tricks and "¡Te pillé!", the picker
-// of the caterpillar (my part of the wall and my hand) and what the table
-// says when somebody accuses. The gestures on the 3D table are in
+// the practice menu, the tray with my tricks, the picker of the
+// caterpillar (my part of the wall and my hand) and what the table says
+// about my own tricks. The gestures on the 3D table are in
 // three3d/gestures.js.
-import { CHEATS, CHEAT_KINDS, ACCUSE_FINE } from './shared/cheats.js';
+import { CHEATS, CHEAT_KINDS } from './shared/cheats.js';
 import { tile } from './render.js';
 
 // the options (server/handler.js CHEAT_MODES): name and what it means
 export const CHEAT_OPTIONS = {
   none: ['Sin mañas', ''],
-  garito: ['Garito', 'trampas y "¡Te pillé!"'],
+  garito: ['Garito', 'con trampas'],
 };
 export const cheatButtons = (current) => Object.entries(CHEAT_OPTIONS).map(([id, [name, note]]) =>
   `<button type="button" class="chalk-opt" data-cheats="${id}" aria-pressed="${id === current}">${name}${note ? ` <small>${note}</small>` : ''}</button>`).join('');
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const playing = (v) => v.phase === 'turn' || v.phase === 'response';
 
 // The tray on the right edge: each trick with the uses left (and whether
-// it can be played now), and the accusation. ui.accusing: the rivals to
-// pick from are shown instead.
-export function trayHTML(v, ui) {
+// it can be played now).
+export function trayHTML(v) {
   const c = v.cheats;
   if (!c || v.phase === 'end') return '';
-  if (ui.accusing && playing(v) && !c.accused) {
-    const rivals = v.players.map((p, abs) => ({ p, abs })).filter(({ abs }) => abs !== v.seat);
-    return `<div class="tray-head">¿A quién pillaste? <span class="jp">見破り</span></div>
-      ${rivals.map(({ p, abs }) => `<button class="paper trick accuse-pick" type="button" data-accuse="${abs}"><span class="es">${esc(p.name)}</span></button>`).join('')}
-      <button class="paper trick plain" type="button" data-accuse="off"><span class="es">Cancelar</span></button>
-      <p class="tray-note">Si te equivocas, pagas ${ACCUSE_FINE.toLocaleString('es')} al acusado.</p>`;
-  }
   const tricks = CHEAT_KINDS.map((kind) => {
     const t = CHEATS[kind];
     const left = c.uses[kind];
@@ -40,9 +31,7 @@ export function trayHTML(v, ui) {
     return `<button class="paper trick${armed ? ' is-armed' : ''}" type="button" data-cheat="${kind}" ${c.can[kind] ? '' : 'disabled'} title="${esc(t.about)}">
         <span class="es">${t.name}</span><span class="jp">${t.jp}</span><span class="dots" aria-label="Quedan ${left}">${dots}</span>${state}</button>`;
   }).join('');
-  const accuse = `<button class="paper trick accuse" type="button" data-accuse="on" ${playing(v) && !c.accused ? '' : 'disabled'} title="Acusa a quien viste hacer trampa: si aciertas es chombo para él; si no, pagas ${ACCUSE_FINE.toLocaleString('es')}">
-      <span class="es">¡Te pillé!</span><span class="jp">見破った</span>${c.accused ? '<small>ya acusaste en esta mano</small>' : ''}</button>`;
-  return `<div class="tray-head">Mañas <span class="jp">手口</span></div>${tricks}${accuse}`;
+  return `<div class="tray-head">Mañas <span class="jp">手口</span></div>${tricks}`;
 }
 
 // The caterpillar's picker: my part of the wall as it stands on the table
@@ -76,15 +65,9 @@ export function orugaHTML(v, ui) {
     </div>`;
 }
 
-// What the table says about a trick or an accusation (a toast), or null:
-// my own tricks, and every accusation (the tricks of the others show only
-// as their gestures on the table).
+// What the table says about one of my own tricks (a toast), or null: the
+// tricks of the others show only as their gestures on the table.
 export function cheatNews(v, e) {
-  const name = (abs) => (abs === v.seat ? 'Tú' : esc(v.players[abs].name));
-  if (e.type === 'cheat' && e.seat === v.seat) {
-    return { oruga: 'La oruga: la fila avanzó y la ficha salió', tsubame: 'Tsubame-gaeshi: la mano cambió entera', tsumikomi: 'Muro armado y dados cargados' }[e.kind];
-  }
-  if (e.type !== 'accuse') return null;
-  if (e.ok) return `¡${name(e.seat)} ${e.seat === v.seat ? 'pillaste' : 'pilló'} a ${e.target === v.seat ? 'ti' : esc(v.players[e.target].name)}! Chombo`;
-  return `${name(e.seat)} ${e.seat === v.seat ? 'acusaste' : 'acusó'} a ${e.target === v.seat ? 'ti' : esc(v.players[e.target].name)} sin pruebas: ${ACCUSE_FINE.toLocaleString('es')} de multa`;
+  if (e.type !== 'cheat' || e.seat !== v.seat) return null;
+  return { oruga: 'La oruga: la fila avanzó y la ficha salió', tsubame: 'Tsubame-gaeshi: la mano cambió entera', tsumikomi: 'Muro armado y dados cargados' }[e.kind];
 }

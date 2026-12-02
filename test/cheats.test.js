@@ -5,7 +5,7 @@ import { ownWall, tenpaiTypes, botCheat } from '../server/engine/cheats.js';
 import { mjaiView, mjaiTile } from '../server/engine/mjai.js';
 import { majiangAction } from '../server/engine/majiang-bot.js';
 import { counts34, tileType, doraFromIndicator } from '../public/js/shared/tiles.js';
-import { CHEATS, ACCUSE_FINE, slotSeat } from '../public/js/shared/cheats.js';
+import { CHEATS, slotSeat } from '../public/js/shared/cheats.js';
 import { handle } from '../server/handler.js';
 import { createStore } from '../server/store.js';
 
@@ -172,62 +172,16 @@ test('tenpaiTypes: thirteen tiles in tenpai plus a tile that does not win', () =
   assert.equal(tenpaiTypes(new Array(34).fill(0), rng, 5), null);
 });
 
-test('accusation: right is chombo and the hand is played again; wrong pays the fine', () => {
-  let seed = 3;
-  while (!garito(seed).canCheat(garito(seed).k.turn, 'tsubame')) seed++;
-  const g = garito(seed);
-  const cheat = g.k.turn;
-  const [a, b] = [1, 2].map((d) => (cheat + d) % 4);
-  // nobody cheated yet: a wrong accusation
-  g.act(a, { type: 'accuse', target: cheat });
-  assert.equal(g.s.players[a].score, 25000 - ACCUSE_FINE);
-  assert.equal(g.s.players[cheat].score, 25000 + ACCUSE_FINE);
-  assert.throws(() => g.act(a, { type: 'accuse', target: cheat }), /Ya acusaste/);
-  assert.equal(g.s.events.at(-1).type, 'accuse');
-  assert.equal(g.s.events.at(-1).ok, false);
-  g.act(cheat, { type: 'cheat', kind: 'tsubame' });
-  const before = { round: g.s.round, kyokuNum: g.s.kyokuNum, honba: g.s.honba };
-  g.act(b, { type: 'accuse', target: cheat });
-  assert.equal(g.s.phase, 'result');
-  const r = g.s.result;
-  assert.equal(r.reason, 'chombo');
-  assert.equal(r.seat, cheat);
-  assert.equal(r.by, b);
-  assert.equal(r.kind, 'tsubame');
-  assert.equal(r.deltas.reduce((x, y) => x + y, 0), 0);
-  assert.equal(r.deltas[cheat], cheat === g.dealer() ? -12000 : -8000);
-  assert.equal(r.gameEnds, false);
-  assert.deepEqual(g.s.next, before, 'the same hand, the same honba');
-  assert.ok(g.s.cheats.log.some((x) => x.seat === cheat && x.kind === 'tsubame' && x.caught && x.by === b));
-  for (let x = 0; x < 4; x++) g.act(x, { type: 'ok' });
-  assert.equal(g.s.kyokuNum, before.kyokuNum);
-  assert.equal(g.s.honba, before.honba);
-  assert.deepEqual(g.s.cheats.accused, [false, false, false, false], 'one accusation a hand');
-});
-
-test('accusation window: a trick can be caught only for a few discards', () => {
-  let seed = 5;
-  while (!ownWall(garito(seed).k, garito(seed).k.turn).length) seed++;
-  const g = garito(seed);
-  const cheat = g.k.turn;
-  g.act(cheat, { type: 'cheat', kind: 'oruga', give: g.k.drawn, take: g.view(cheat).cheats.wall[0].id });
-  for (let n = 0; n <= CHEATS.oruga.window; n++) {
-    const seat = g.k.turn;
-    g.act(seat, { type: 'discard', tile: g.turnOptions(seat).discard.at(-1) });
-    while (g.s.phase === 'response') g.act(g.pendingSeats()[0], { type: 'pass' });
-    if (g.s.phase !== 'turn') return; // the hand ended on its own (rare)
-  }
-  const accuser = (cheat + 1) % 4;
-  g.act(accuser, { type: 'accuse', target: cheat });
-  assert.notEqual(g.s.phase, 'result', 'too late: not caught');
-  assert.equal(g.s.events.at(-1).ok, false);
+test('accusations are gone: "accuse" is no action', () => {
+  const g = garito(3);
+  assert.throws(() => g.act((g.k.turn + 1) % 4, { type: 'accuse', target: g.k.turn }));
+  assert.equal('accused' in g.view(0).cheats, false);
 });
 
 test('no tricks outside the mode, in riichi, or out of uses', () => {
   const plain = Game.create(['A', 'B', 'C', 'D'], {}, mulberry32(1));
   assert.equal(plain.view(0).cheats, null);
   assert.throws(() => plain.act(plain.k.turn, { type: 'cheat', kind: 'tsubame' }));
-  assert.throws(() => plain.act(0, { type: 'accuse', target: 1 }));
   const g = garito(2);
   const seat = g.k.turn;
   const other = (seat + 1) % 4;
@@ -246,17 +200,14 @@ test('no tricks outside the mode, in riichi, or out of uses', () => {
 
 test('bots play their tricks and the games stay sound', () => {
   let tricks = 0;
-  let caught = 0;
   for (let seed = 1; seed <= 12; seed++) {
     const rng = mulberry32(seed);
     const g = garito(seed + 100);
     for (let steps = 0; g.s.phase !== 'end'; steps++) {
       assert.ok(steps < 20000, 'terminates');
       const seat = g.pendingSeats()[0];
-      const target = g.dueAccusation(seat);
-      const trick = target === null ? botCheat(g, seat, rng) : null;
-      if (target !== null) g.act(seat, { type: 'accuse', target });
-      else if (trick) {
+      const trick = botCheat(g, seat, rng);
+      if (trick) {
         g.act(seat, trick);
         if (trick.kind !== 'tsumikomi') tricks++;
         if (g.s.phase !== 'result' && g.s.phase !== 'end') checkLog(g, seat);
@@ -267,10 +218,8 @@ test('bots play their tricks and the games stay sound', () => {
       } else g.defaultAction(seat);
       if (!['result', 'end', 'coin'].includes(g.s.phase)) checkTiles(g);
     }
-    caught += g.s.cheats.log.filter((x) => x.caught).length;
   }
   assert.ok(tricks > 0, 'bots cheat');
-  assert.ok(caught > 0, 'and get caught now and then');
 });
 
 test('practice room in modo garito: tricks, the usual wall, view of my tricks', async () => {
@@ -292,7 +241,7 @@ test('practice room in modo garito: tricks, the usual wall, view of my tricks', 
   assert.equal(room.status, 'lobby');
 });
 
-test('practice by teams in modo garito: the bot teammate never accuses me', async () => {
+test('practice by teams in modo garito: my tricks through the server, nobody accuses', async () => {
   globalThis.__mjStore = new Map();
   const store = createStore({});
   let now = 7_000_000;
@@ -300,15 +249,14 @@ test('practice by teams in modo garito: the bot teammate never accuses me', asyn
   const call = async (body) => (await handle({ room: 'bots-garito-t', token, ...body }, store, now)).body;
   let v = await call({ op: 'join', name: 'Yo', mode: 'teams', cheats: 'garito', timing: 'free' });
   const me = v.game.seat;
-  const mate = v.game.players.findIndex((p, i) => i !== me && p.team === v.game.players[me].team);
-  let accusedByMate = 0;
+  let accusations = 0;
   let myTricks = 0;
   for (let step = 0; step < 4000 && v.status === 'playing'; step++) {
     now += 700;
     v = await call({ op: 'poll', hb: step % 5 === 0 });
     if (v.status !== 'playing') break;
     const gv = v.game;
-    for (const e of gv.events) if (e.type === 'accuse' && e.seat === mate && e.target === me) accusedByMate++;
+    for (const e of gv.events) if (e.type === 'accuse') accusations++;
     if (gv.phase === 'result') {
       if (!gv.result.ready[me]) v = await call({ op: 'act', action: { type: 'ok' } });
     } else if (gv.options && gv.options.kind === 'turn') {
@@ -328,5 +276,5 @@ test('practice by teams in modo garito: the bot teammate never accuses me', asyn
     else if (gv.options) v = await call({ op: 'act', action: { type: 'coin', call: gv.options.faces[0] } });
   }
   assert.ok(myTricks > 0);
-  assert.equal(accusedByMate, 0);
+  assert.equal(accusations, 0);
 });

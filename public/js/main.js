@@ -304,7 +304,7 @@ function showGame(v) {
   // entering a game (a reload, joining or coming back to a room) catches up
   // with its recent events without shouting the calls made before
   if (ui.lastEvent === null) ui.lastEvent = Math.max(0, ...v.events.map((e) => e.id));
-  // modo garito: my tricks and every accusation, told as they happen
+  // modo garito: my own tricks, told as they happen
   if (v.cheats) {
     for (const e of v.events) {
       if (e.id <= ui.lastEvent) continue;
@@ -601,8 +601,7 @@ function renderHud(v, ui) {
   setIfChanged(hud.querySelector('.actions'), actionsHTML(v, ui));
   // modo garito: the tray of tricks, and the caterpillar's picker while it can be played
   if (ui.oruga && !(v.cheats && v.cheats.can.oruga)) ui.oruga = null;
-  if (ui.accusing && !['turn', 'response'].includes(v.phase)) ui.accusing = false;
-  setIfChanged(hud.querySelector('.tricks'), trayHTML(v, ui));
+  setIfChanged(hud.querySelector('.tricks'), trayHTML(v));
   setIfChanged(hud.querySelector('.oruga-slot'), orugaHTML(v, ui));
   setIfChanged(hud.querySelector('.furiten-slot'), v.furiten ? '<span class="furiten">Furiten <i class="jp">振聴</i></span>' : '');
   const mate = v.partner ? escapeHTML(v.players[v.partner.seat].name) : '';
@@ -764,24 +763,10 @@ function trickClick(e, v, ui) {
   if (cheat) {
     if (cheat.dataset.cheat === 'oruga') {
       ui.oruga = ui.oruga ? null : { take: null, give: null };
-      ui.accusing = false;
       redraw();
     } else {
       if (cheat.dataset.cheat === 'tsumikomi') toast('Dados cargados: tu muro se arma en la próxima mano');
       send({ type: 'cheat', kind: cheat.dataset.cheat });
-    }
-    return true;
-  }
-  const acc = e.target.closest('[data-accuse]');
-  if (acc) {
-    const what = acc.dataset.accuse;
-    if (what === 'on' || what === 'off') {
-      ui.accusing = what === 'on';
-      ui.oruga = null;
-      redraw();
-    } else {
-      ui.accusing = false;
-      send({ type: 'accuse', target: Number(what) });
     }
     return true;
   }

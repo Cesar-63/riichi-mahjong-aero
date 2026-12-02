@@ -2214,9 +2214,6 @@ body:has(#modal.coin) #hud3d :is(.bottom-left, .actions, .ask, .autobar) { visib
 .trick .dots { display: flex; gap: 4px; margin-top: 2px; }
 .trick .dots i { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--ink-soft); }
 .trick .dots i.on { background: var(--red); border-color: var(--red); }
-.trick.accuse { box-shadow: inset 0 1px 0 #fffaea, inset 0 -3px 0 var(--red), 0 4px 6px rgba(0, 0, 0, .45); }
-.trick.accuse .es { color: var(--red-ink); font-size: 18px; }
-.tray-note { margin: 0; font-size: 12px; color: var(--cream); text-shadow: var(--glow-dark); text-align: center; }
 #hud3d.intro .tricks, #hud3d.points .tricks { visibility: hidden; }
 /* the caterpillar's picker: my part of the wall and my hand */
 #hud3d .oruga-slot { pointer-events: auto; }
@@ -2244,10 +2241,9 @@ body:has(#modal.coin) #hud3d :is(.bottom-left, .actions, .ask, .autobar) { visib
 .oruga .tile.pick:hover { translate: 0 -3px; }
 .oruga .tile.pick.picked { translate: 0 -7px; outline: 3px solid var(--red); outline-offset: 1px; border-radius: 4px; }
 .oruga-foot { display: flex; justify-content: flex-end; gap: 12px; margin-top: 10px; }
-.r-chombo { text-align: center; font-size: 17px; }
 @media (max-width: 760px), (max-height: 420px) {
   #hud3d .tricks { width: 116px; right: 6px; gap: 4px; }
   .trick .es { font-size: 13px; }
-  .trick .jp, .tray-note { display: none; }
+  .trick .jp { display: none; }
   .oruga .tile { --w: 24px; }
 }
