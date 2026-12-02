@@ -5,6 +5,7 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { Game } from '../server/engine/game.js';
 import { parseIds, tileType } from '../public/js/shared/tiles.js';
+import { ownWall } from '../server/engine/cheats.js';
 
 const NAMES = ['Tú', 'Bot 1', 'Bot 2', 'Bot 3'];
 
@@ -457,6 +458,50 @@ function coinScene(lands) {
 {
   const rec = coinScene('sello');
   scenes.push({ id: 'blood-death', name: 'Sangre: la muerte', note: 'La moneda sale sello: te desangras. La pantalla se va a rojo, después a negro, y la partida termina contigo último.', steps: rec.steps, length: rec.end });
+}
+
+// ---------------------------------------------------------- modo garito
+// Each rival plays one trick (#66): the caterpillar (right), the swallow
+// return (across) and, at the next hand, the loaded dice (left). Then the
+// one on the left catches the one across: "¡Te pillé!" and chombo.
+{
+  // a deal where the rivals on the right and across have tiles of their own wall left
+  let seed = 1;
+  const ready = (g) => [1, 2].every((x) => ownWall(g.s.k, x).length > 4);
+  while (!ready(Game.create(NAMES, { cheats: true }, seeded(seed)))) seed++;
+  const g = Game.create(NAMES, { cheats: true }, seeded(seed));
+  const rec = recorder();
+  rec.add(g, 900);
+  tsumogiri(g, 0);
+  passAll(g);
+  rec.add(g, 900);
+  // right: the caterpillar, its best tile out of its own wall
+  const right = g.s.k.hands[1];
+  const take = g.view(1).cheats.wall[0].id;
+  g.act(1, { type: 'cheat', kind: 'oruga', give: right[0], take });
+  rec.add(g, 2200);
+  tsumogiri(g, 1);
+  passAll(g);
+  rec.add(g, 900);
+  // across: the swallow return
+  g.act(2, { type: 'cheat', kind: 'tsubame' });
+  rec.add(g, 2100);
+  tsumogiri(g, 2);
+  passAll(g);
+  rec.add(g, 1200);
+  // left: "¡Te pillé!" on the one across: chombo, the hand is played again
+  g.act(3, { type: 'accuse', target: 2 });
+  rec.add(g, 2600);
+  scenes.push({ id: 'garito', name: 'Garito: la oruga y tsubame-gaeshi', note: 'Modo garito. El rival de la derecha hace la oruga: su fila del muro avanza como una oruga y una ficha sale hacia su mano. El de enfrente hace tsubame-gaeshi: su fila del muro salta hacia la mano mientras la mano se echa atrás. El de la izquierda lo vio: "¡Te pillé!" y chombo.', steps: rec.steps, length: rec.end });
+}
+{
+  // the loaded dice: shown once the deal is over (here, right away)
+  const g = Game.create(NAMES, { cheats: true }, seeded(4));
+  g.s.cheats.armed[3] = true;
+  g.startKyoku();
+  const after = view(g);
+  const before = { ...after, events: after.events.filter((e) => e.type !== 'cheat') };
+  scenes.push({ id: 'garito-dice', name: 'Garito: dados cargados', note: 'El rival de la izquierda armó su muro y cargó los dados (tsumikomi): al terminar el reparto empuja y alinea su fila del muro, y un dado salta y se da vuelta en su sitio.', steps: [{ at: 0, view: before }, { at: 400, view: after }], length: 3600 });
 }
 
 mkdirSync(new URL('../public/lab/', import.meta.url), { recursive: true });

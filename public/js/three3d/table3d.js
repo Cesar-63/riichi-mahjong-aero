@@ -13,6 +13,10 @@ import { createHallucinations } from './hallucinate.js';
 import { createBloodMachines } from './bloodmachine.js';
 import { createTableCat } from './tablecat.js';
 import { createCinema } from './cinema.js';
+import {
+  createGestures, GESTURE_SECS, orugaRow, orugaTile, tsubameWall, tsubameHand, tsumikomiStack, loadedDie,
+} from './gestures.js';
+import { slotSeat } from '../shared/cheats.js';
 import { TUNING } from './tuning.js';
 import { createPayments, loadPhysics } from './payments.js';
 import { CLIMATES } from './climate.js';
@@ -235,9 +239,12 @@ export function createTable3D(container, { onPick, signal } = {}) {
 
   // ---------------------------------------------------------- object pool
   const objects = new Map(); // key -> { obj, target: {p, q}, lift }
+  // the tricks' gestures (modo garito): they move tiles at rest for a moment
+  const gestures = createGestures(world.onTick);
   let me = 0;
   // every tile on the table goes (a new hand, or the tiles changed kind)
   function dropObjects() {
+    gestures.clear();
     for (const [key, o] of objects) {
       scene.remove(o.obj);
       kit.dispose(o.obj);
@@ -1826,6 +1833,107 @@ export function createTable3D(container, { onPick, signal } = {}) {
     }));
   }
 
+  // ------------------------------------------------------------ tricks
+  // Modo garito (gestures.js): a trick played by anybody leaves its
+  // gesture on the table, for the others to catch. Played once per event;
+  // a view seen for the first time (joining, reloading) plays none.
+  let cheatSeen = null;
+  function noticeCheats(v) {
+    const top = Math.max(0, ...v.events.map((e) => e.id));
+    // a new game counts its events from the start again
+    if (cheatSeen === null || top < cheatSeen) {
+      cheatSeen = top;
+      return;
+    }
+    for (const e of v.events) if (e.type === 'cheat' && e.id > cheatSeen && GESTURE_SECS[e.kind]) playCheat(e);
+    cheatSeen = Math.max(cheatSeen, top);
+  }
+  // the tiles of a seat's row of the live wall, in draw order
+  function wallRow(v, seat) {
+    if (!v.wall || isWashizu(v)) return [];
+    const out = [];
+    for (let slot = v.wall.liveTaken; slot < 122; slot++) {
+      const o = objects.get(`w${slot}`);
+      if (o && slotSeat(v.wall.breakStack, slot) === seat) out.push({ key: `w${slot}`, o, slot });
+    }
+    return out;
+  }
+  const tiltQ = new THREE.Quaternion();
+  // A tile moved by a gesture: m(u) gives { along, out, lift, tilt } in
+  // world units (along its row, towards its owner, up) and radians.
+  function tileItem(key, o, along, out, m) {
+    return {
+      idle: () => !o.path && objects.get(key) === o,
+      apply(u) {
+        const d = m(u);
+        o.obj.position.copy(o.target.p).addScaledVector(along, d.along || 0).addScaledVector(out, d.out || 0);
+        o.obj.position.y += d.lift || 0;
+        o.obj.quaternion.copy(o.target.q);
+        if (d.tilt) o.obj.quaternion.premultiply(tiltQ.setFromAxisAngle(along, d.tilt));
+      },
+      rest() {
+        o.obj.position.copy(o.target.p);
+        o.obj.quaternion.copy(o.target.q);
+      },
+    };
+  }
+  function playCheat(e) {
+    const secs = GESTURE_SECS[e.kind];
+    // the loaded dice show once the deal is over
+    const left = intro ? Math.max(0, intro.total - (performance.now() - intro.t0)) / 1000 : 0;
+    gestures.play({
+      dur: secs,
+      delay: e.kind === 'tsumikomi' ? left + 0.5 : 0,
+      build: () => {
+        const v = lastView && lastView[0];
+        if (!v) return [];
+        const r = (e.seat - v.seat + 4) % 4;
+        const along = new THREE.Vector3(1, 0, 0).applyQuaternion(qSeat[r]);
+        const out = new THREE.Vector3(0, 0, 1).applyQuaternion(qSeat[r]);
+        const row = wallRow(v, e.seat);
+        const n = row.length;
+        const items = [];
+        if (e.kind === 'oruga') {
+          row.forEach(({ key, o, slot }, i) => {
+            if (slot === e.slot) items.push(tileItem(key, o, along, out, (u) => ({ ...orugaTile(u), along: orugaRow(u, i, n).along })));
+            else items.push(tileItem(key, o, along, out, (u) => orugaRow(u, i, n)));
+          });
+          const pulled = row.find((x) => x.slot === e.slot) || row[row.length - 1];
+          if (pulled) characters.play(r, 'draw', pulled.o.obj, 120, secs * 500);
+        } else if (e.kind === 'tsubame') {
+          row.forEach(({ key, o }, i) => items.push(tileItem(key, o, along, out, (u) => tsubameWall(u, i, n))));
+          for (const [key, o] of objects) {
+            if (key.startsWith(`h${e.seat}:`)) items.push(tileItem(key, o, along, out, tsubameHand));
+          }
+          if (n) characters.play(r, 'draw', row[Math.floor(n / 2)].o.obj, 80, secs * 600);
+        } else {
+          row.forEach(({ key, o, slot }) => items.push(tileItem(key, o, along, out, (u) => tsumikomiStack(u, slot >> 1))));
+          if (n) characters.play(r, 'draw', row[0].o.obj, 120, secs * 400);
+          // the second die jumps and turns over in place
+          const die = restDice.meshes[restDice.meshes.length - 1];
+          if (die && v.wall) {
+            const p0 = die.position.clone();
+            const q0 = die.quaternion.clone();
+            items.push({
+              idle: () => restDice.meshes.includes(die),
+              apply(u) {
+                const d = loadedDie(u);
+                die.position.copy(p0);
+                die.position.y += d.lift;
+                die.quaternion.copy(q0).premultiply(tiltQ.setFromAxisAngle(along, d.turn * Math.PI * 2));
+              },
+              rest() {
+                die.position.copy(p0);
+                die.quaternion.copy(q0);
+              },
+            });
+          }
+        }
+        return items;
+      },
+    });
+  }
+
   function startIntro(v, ui) {
     closePoints();
     clearWin();
@@ -2079,6 +2187,7 @@ export function createTable3D(container, { onPick, signal } = {}) {
         seatCharacters(v);
         startIntro(v, ui);
       }
+      noticeCheats(v);
       if (intro) {
         intro.pending = [v, ui];
         return;

@@ -70,6 +70,9 @@ servidor. Es una prueba de concepto comunitaria y sin fines de lucro.
      [Juego por equipos](#juego-por-equipos).
    - **Práctica**: contra bots, sin código de sala; con **Con Bot 1 de
      compañero** se juega por equipos. Ver [Práctica](#práctica-contra-bots).
+     En práctica también se elige **Mañas** (Sin mañas, o **Garito**: tú y
+     los bots hacen trampas y se acusan; ver
+     [Modo garito](#modo-garito-trampas)).
    - **Ciudad**: un pueblito en 3D para caminar hasta el jansou y sentarse
      a jugar contra bots. Ver [Ciudad](#ciudad).
 2. Para descartar, un clic levanta la ficha y otro clic sobre ella la
@@ -380,6 +383,66 @@ sangre a un jugador (no a un bot; `BLOOD_CINEMA_SECONDS`). Un clic en la mesa
 la salta y se apaga con la misma opción que la del riichi, en
 **Configuración**. La escena **Sangre: te la quitan** del laboratorio la
 muestra.
+
+## Modo garito (trampas)
+
+Las partidas "crudas" del garito, con las trampas del mahjong de trastienda
+(#66). Por ahora **solo en Práctica** (contra bots): se elige en **Mañas ·
+Garito** del menú, está apagado por defecto y siempre se juega con el muro y
+las fichas normales. Con varias personas haría falta un servidor de tiempo
+real: con el polling actual el gesto de una trampa le llegaría tarde a unos
+jugadores y a tiempo a otros, y la acusación no sería justa.
+
+**Las mañas.** Cada jugador (los bots también) tiene usos contados por
+partida. Se juegan desde la bandeja **Mañas · 手口** del borde derecho, que
+muestra cuántos usos te quedan (puntos rojos):
+
+| Maña | Usos | Qué hace | Cuándo |
+| --- | --- | --- | --- |
+| **Tsumikomi · 積み込み** | 2 | Armas tu tramo del muro y cargas los dados: en el reparto de la mano siguiente te llegan tres copias de un dragón, y el indicador de dora es el dragón anterior, así que el trío también es dora (ドラ爆). | En cualquier momento; vale para la mano siguiente (se ve *para la próxima mano*). |
+| **La oruga · キャタピラ** | 3 | Metes una ficha de tu mano por un extremo de tu tramo del muro, la fila avanza y sacas por el otro extremo la ficha que quieres. El selector muestra tu tramo del muro como está en la mesa (lo armaste tú, sabes qué hay): eliges la ficha que sale y la de tu mano que entra. | En tu turno, con la ficha robada, sin riichi. Solo si queda muro vivo en tu tramo. |
+| **Tsubame-gaeshi · 燕返し** | 1 | Cambias la mano entera por una fila preparada de tu muro: quedas en tenpai con espera abierta, y la ficha robada es la que sobra (puedes declarar riichi ahí mismo). Nunca te deja ganada. | En tu turno, con la ficha robada, mano cerrada y sin riichi. |
+
+Una maña por turno. El servidor aplica cada maña y mueve las fichas de
+verdad entre la mano y el muro.
+
+**Toda maña deja un gesto** en la mesa 3D, que los demás pueden ver si están
+atentos:
+
+- **La oruga:** la fila del muro del tramposo avanza un poco y vuelve, como
+  una ola de un extremo al otro, y la ficha que sale sube hacia su mano y
+  vuelve a bajar. Con personajes, su mano va a buscarla.
+- **Tsubame-gaeshi:** toda la fila del muro salta hacia la mano mientras la
+  mano se echa atrás, en un parpadeo. Es el gesto más grande.
+- **Tsumikomi:** al terminar el reparto, el tramposo empuja y alinea su fila
+  del muro (las pilas entran y salen, alternadas) y un dado salta y se da
+  vuelta en su sitio.
+
+**"¡Te pillé!"** El botón rojo de la bandeja: eliges a quién acusas.
+Cualquiera puede acusar mientras la ventana de una maña de ese jugador está
+abierta: 4 descartes tras la oruga o el tsumikomi, 6 tras el tsubame-gaeshi.
+Una acusación por jugador y mano.
+
+- **Si aciertas**, es **chombo** para el tramposo: paga un mangan (siendo
+  oya, 4.000 a cada uno; si no, 4.000 al oya y 2.000 a los otros dos) y la
+  mano se vuelve a jugar con los mismos honba. Los depósitos de riichi se
+  quedan en la mesa.
+- **Si te equivocas**, pagas 2.000 al acusado y la partida sigue.
+
+Las acusaciones se ven sobre la mesa (**¡Te pillé!**) y un aviso dice quién
+acusó a quién y cómo terminó. Tus propias mañas también se avisan; las de
+los demás solo se ven por su gesto.
+
+**Los bots** hacen trampas de vez en cuando: cargan los dados entre manos,
+usan la oruga cuando una ficha de su tramo los acerca a tenpai y el
+tsubame-gaeshi cuando su mano está lejos. Cada bot que no hizo la trampa la
+nota o no al momento (tsumikomi 18 %, oruga 20 %, tsubame-gaeshi 35 %), y si
+la notó acusa cuando le toca decidir, dentro de la ventana. Con tres rivales
+se pilla cerca de la mitad de las trampas (casi tres de cada cuatro
+tsubame-gaeshi). Los bots nunca acusan sin haber visto nada.
+
+Las escenas **Garito: la oruga y tsubame-gaeshi** y **Garito: dados
+cargados** del laboratorio muestran los gestos.
 
 ## Muro y robos
 
@@ -983,6 +1046,7 @@ server/engine/score.js   Yaku, fu y puntos
 server/engine/hand.js    Descomposición de manos, esperas, shanten
 server/engine/mjai.js    Notación y registro mjai, vista por asiento
 server/engine/bot.js     Bots: decisión, peticiones del compañero, respaldo
+server/engine/cheats.js  Modo garito: las mañas en el muro y la mano, y las de los bots
 server/engine/fluid.js   Muro fluido (experimento): el yakuman más cercano a una mano
 server/engine/majiang-bot.js  Adaptador a majiang-ai (registro mjai → majiang-core)
 server/engine/mortal/    Bot difícil: codificador (WASM), red (ONNX) y adaptador a Mortal
@@ -992,9 +1056,10 @@ public/models/personajes/  Personajes de la mesa (glTF con esqueleto)
 public/img/personajes/   Retratos de los personajes para el lobby
 scripts/personajes/      Arma los personajes (build.py) y sus retratos (retratos.mjs)
 public/img/              Dibujos SVG del salón (lámpara, luz, humo, pared, marco, pizarra, tiza, papel arrugado, huella, chincheta)
-public/js/shared/        Modelo de fichas, lista de personajes, niveles de la racha (streak.js), reglas del duelo de sangre (blood.js) y registro de jugadas de la vista de transmisión (playlog.js) y qué riichi tienen cinemática (drama.js)
+public/js/shared/        Modelo de fichas, lista de personajes, niveles de la racha (streak.js), reglas del duelo de sangre (blood.js), las mañas del garito (cheats.js) y registro de jugadas de la vista de transmisión (playlog.js) y qué riichi tienen cinemática (drama.js)
 public/js/blood-ui.js    Duelo de sangre en pantalla: opción, medidor, moneda, efectos
-public/js/three3d/       Mesa 3D (three.js); tuning.js: velocidades, tiempos y luz; climate.js: climas de la racha; hallucinate.js: alucinaciones del duelo de sangre; bloodmachine.js: sus máquinas de sangre; payments.js: pago con palitos (física); sticks.js: palitos del cajón y quién le paga a quién
+public/js/cheats-ui.js   Modo garito en pantalla: opción, bandeja de mañas, acusación, selector de la oruga
+public/js/three3d/       Mesa 3D (three.js); tuning.js: velocidades, tiempos y luz; climate.js: climas de la racha; hallucinate.js: alucinaciones del duelo de sangre; bloodmachine.js: sus máquinas de sangre; gestures.js: gestos de las mañas del garito; payments.js: pago con palitos (física); sticks.js: palitos del cajón y quién le paga a quién
 public/lab.html          Laboratorio de animaciones (js/lab.js, lab/scenarios.json)
 scripts/lab-scenarios.mjs  Arma las escenas del laboratorio
 scripts/lab-capture.mjs  Graba escenas del laboratorio en video (color, arcilla, profundidad)

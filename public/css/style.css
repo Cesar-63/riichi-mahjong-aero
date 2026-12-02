@@ -2185,3 +2185,69 @@ body:has(#modal.coin) #hud3d :is(.bottom-left, .actions, .ask, .autobar) { visib
   letter-spacing: .2em; text-transform: uppercase; color: #ffe3dc;
   text-shadow: 0 0 calc(10 * var(--px)) #000;
 }
+
+/* ------------------------------------------------------- modo garito (#66) */
+.fields .cheats-field { display: none; }
+#entry.practice:not(.city) .fields .cheats-field { display: flex; }
+/* the tray of tricks, on the right edge (the autobar's mirror) */
+#hud3d .tricks {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  translate: 0 -50%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+  width: 150px;
+  pointer-events: auto;
+}
+#hud3d .tricks:empty { display: none; }
+.tray-head { font-family: var(--f-title); font-size: 17px; color: var(--cream); text-shadow: var(--glow-dark); text-align: center; }
+.tray-head .jp { font-size: 12px; color: var(--chalk-soft, var(--cream)); margin-left: 4px; }
+.trick { flex-direction: column; align-items: center; gap: 0; padding: 5px 10px 4px; }
+.trick .es { font-size: 16px; line-height: 1.15; }
+.trick .jp { font-size: 11px; }
+.trick small { font-family: var(--f-body); font-size: 11px; color: var(--ink-soft); }
+.trick small.armed { color: var(--red-ink); font-weight: 700; }
+.trick.is-armed { box-shadow: var(--shadow-seal); }
+.trick .dots { display: flex; gap: 4px; margin-top: 2px; }
+.trick .dots i { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--ink-soft); }
+.trick .dots i.on { background: var(--red); border-color: var(--red); }
+.trick.accuse { box-shadow: inset 0 1px 0 #fffaea, inset 0 -3px 0 var(--red), 0 4px 6px rgba(0, 0, 0, .45); }
+.trick.accuse .es { color: var(--red-ink); font-size: 18px; }
+.tray-note { margin: 0; font-size: 12px; color: var(--cream); text-shadow: var(--glow-dark); text-align: center; }
+#hud3d.intro .tricks, #hud3d.points .tricks { visibility: hidden; }
+/* the caterpillar's picker: my part of the wall and my hand */
+#hud3d .oruga-slot { pointer-events: auto; }
+.oruga {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -60%;
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100vh - 220px);
+  overflow: auto;
+  padding: 14px 18px 16px;
+  color: var(--ink);
+  z-index: 5;
+}
+.oruga h2 { margin: 0 0 4px; font-family: var(--f-title); font-size: 24px; }
+.oruga h2 .jp { font-size: 15px; color: var(--ink-soft); }
+.oruga p { margin: 6px 0; font-size: 15px; }
+.oruga-wall { display: flex; flex-direction: column; gap: 2px; overflow-x: auto; padding: 4px 2px 8px; }
+.oruga-wall .row, .oruga-hand { display: flex; gap: 2px; }
+.oruga-hand { flex-wrap: wrap; padding: 4px 2px; }
+.oruga .tile { --w: 34px; }
+.oruga .tile.gap { visibility: hidden; }
+.oruga .tile.pick { cursor: pointer; transition: translate .1s; }
+.oruga .tile.pick:hover { translate: 0 -3px; }
+.oruga .tile.pick.picked { translate: 0 -7px; outline: 3px solid var(--red); outline-offset: 1px; border-radius: 4px; }
+.oruga-foot { display: flex; justify-content: flex-end; gap: 12px; margin-top: 10px; }
+.r-chombo { text-align: center; font-size: 17px; }
+@media (max-width: 760px), (max-height: 420px) {
+  #hud3d .tricks { width: 116px; right: 6px; gap: 4px; }
+  .trick .es { font-size: 13px; }
+  .trick .jp, .tray-note { display: none; }
+  .oruga .tile { --w: 24px; }
+}
