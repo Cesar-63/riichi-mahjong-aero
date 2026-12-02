@@ -35,7 +35,8 @@ export function trayHTML(v, ui) {
     const left = c.uses[kind];
     const armed = kind === 'tsumikomi' && c.armed;
     const dots = Array.from({ length: t.uses }, (_, i) => `<i class="${i < left ? 'on' : ''}"></i>`).join('');
-    const state = armed ? '<small class="armed">para la próxima mano</small>' : '';
+    const state = armed ? '<small class="armed">para la próxima mano</small>'
+      : c.noWall && c.noWall[kind] ? `<small>${kind === 'tsubame' ? 'no hay una fila de tu muro delante' : 'no queda muro delante tuyo'}</small>` : '';
     return `<button class="paper trick${armed ? ' is-armed' : ''}" type="button" data-cheat="${kind}" ${c.can[kind] ? '' : 'disabled'} title="${esc(t.about)}">
         <span class="es">${t.name}</span><span class="jp">${t.jp}</span><span class="dots" aria-label="Quedan ${left}">${dots}</span>${state}</button>`;
   }).join('');

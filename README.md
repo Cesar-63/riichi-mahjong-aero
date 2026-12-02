@@ -399,9 +399,13 @@ muestra cuántos usos te quedan (puntos rojos):
 
 | Maña | Usos | Qué hace | Cuándo |
 | --- | --- | --- | --- |
-| **Tsumikomi · 積み込み** | 2 | Armas tu tramo del muro y cargas los dados: en el reparto de la mano siguiente te llegan tres copias de un dragón, y el indicador de dora es el dragón anterior, así que el trío también es dora (ドラ爆). | En cualquier momento; vale para la mano siguiente (se ve *para la próxima mano*). |
-| **La oruga · キャタピラ** | 3 | Metes una ficha de tu mano por un extremo de tu tramo del muro, la fila avanza y sacas por el otro extremo la ficha que quieres. El selector muestra tu tramo del muro como está en la mesa (lo armaste tú, sabes qué hay): eliges la ficha que sale y la de tu mano que entra. | En tu turno, con la ficha robada, sin riichi. Solo si queda muro vivo en tu tramo. |
-| **Tsubame-gaeshi · 燕返し** | 1 | Cambias la mano entera por una fila preparada de tu muro: quedas en tenpai con espera abierta, y la ficha robada es la que sobra (puedes declarar riichi ahí mismo). Nunca te deja ganada. | En tu turno, con la ficha robada, mano cerrada y sin riichi. |
+| **Tsumikomi · 積み込み** | 2 | Armas tu tramo del muro durante el revuelto y cargas los dados: los dados siempre rompen tu muro, y en el reparto de la mano siguiente te llegan tres copias de un dragón; el indicador de dora es el dragón anterior, así que el trío también es dora (ドラ爆). | En cualquier momento; vale para la mano siguiente (se ve *para la próxima mano*). |
+| **La oruga · キャタピラ** | 3 | Metes una ficha de tu mano por un extremo de tu tramo del muro, la fila avanza y sacas por el otro extremo la ficha que quieres. El selector muestra tu tramo del muro como está en la mesa (lo armaste tú, sabes qué hay): eliges la ficha que sale y la de tu mano que entra. | En tu turno, con la ficha robada, sin riichi. Solo si queda muro vivo delante tuyo. |
+| **Tsubame-gaeshi · 燕返し** | 1 | Cambias la mano entera por la fila preparada de tu muro: quedas en tenpai con espera abierta, y la ficha robada es la que sobra (puedes declarar riichi ahí mismo). Nunca te deja ganada. Todas las fichas nuevas salen de tu tramo del muro, nunca del de otro. | En tu turno, con la ficha robada, mano cerrada y sin riichi. Solo si tienes delante una fila de al menos 14 fichas de muro vivo (7 pilas) y con ellas se arma el tenpai. |
+
+Las mañas que tocan el muro solo se hacen con **tu** muro delante: cuando el
+reparto o los robos ya se llevaron tu tramo, la bandeja lo dice (*no queda
+muro delante tuyo*, *no hay una fila de tu muro delante*).
 
 Una maña por turno. El servidor aplica cada maña y mueve las fichas de
 verdad entre la mano y el muro.
@@ -414,8 +418,9 @@ atentos:
   vuelve a bajar. Con personajes, su mano va a buscarla.
 - **Tsubame-gaeshi:** toda la fila del muro salta hacia la mano mientras la
   mano se echa atrás, en un parpadeo. Es el gesto más grande.
-- **Tsumikomi:** al terminar el reparto, el tramposo empuja y alinea su fila
-  del muro (las pilas entran y salen, alternadas) y un dado salta y se da
+- **Tsumikomi:** al terminar el reparto, el tramposo empuja y alinea lo que
+  queda de su fila del muro (las pilas entran y salen, alternadas; como los
+  dados rompieron su muro, casi todo es muro muerto) y un dado salta y se da
   vuelta en su sitio.
 
 **"¡Te pillé!"** El botón rojo de la bandeja: eliges a quién acusas.

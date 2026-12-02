@@ -5,7 +5,6 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { Game } from '../server/engine/game.js';
 import { parseIds, tileType } from '../public/js/shared/tiles.js';
-import { ownWall } from '../server/engine/cheats.js';
 
 const NAMES = ['Tú', 'Bot 1', 'Bot 2', 'Bot 3'];
 
@@ -465,26 +464,31 @@ function coinScene(lands) {
 // return (across) and, at the next hand, the loaded dice (left). Then the
 // one on the left catches the one across: "¡Te pillé!" and chombo.
 {
-  // a deal where the rivals on the right and across have tiles of their own wall left
+  // a deal where the rival on the right has wall in front of it and the one
+  // across a row of it to make the swallow return from
+  const play = (seed) => {
+    const g = Game.create(NAMES, { cheats: true }, seeded(seed));
+    const rec = recorder();
+    rec.add(g, 900);
+    tsumogiri(g, 0);
+    passAll(g);
+    if (g.k.turn !== 1 || !g.canCheat(1, 'oruga')) return null;
+    rec.add(g, 900);
+    // right: the caterpillar, a tile out of its own wall
+    const take = g.view(1).cheats.wall[0].id;
+    g.act(1, { type: 'cheat', kind: 'oruga', give: g.s.k.hands[1][0], take });
+    rec.add(g, 2200);
+    tsumogiri(g, 1);
+    passAll(g);
+    if (g.k.turn !== 2 || !g.canCheat(2, 'tsubame')) return null;
+    rec.add(g, 900);
+    // across: the swallow return, with the row of the wall in front of it
+    g.act(2, { type: 'cheat', kind: 'tsubame' });
+    return { g, rec };
+  };
   let seed = 1;
-  const ready = (g) => [1, 2].every((x) => ownWall(g.s.k, x).length > 4);
-  while (!ready(Game.create(NAMES, { cheats: true }, seeded(seed)))) seed++;
-  const g = Game.create(NAMES, { cheats: true }, seeded(seed));
-  const rec = recorder();
-  rec.add(g, 900);
-  tsumogiri(g, 0);
-  passAll(g);
-  rec.add(g, 900);
-  // right: the caterpillar, its best tile out of its own wall
-  const right = g.s.k.hands[1];
-  const take = g.view(1).cheats.wall[0].id;
-  g.act(1, { type: 'cheat', kind: 'oruga', give: right[0], take });
-  rec.add(g, 2200);
-  tsumogiri(g, 1);
-  passAll(g);
-  rec.add(g, 900);
-  // across: the swallow return
-  g.act(2, { type: 'cheat', kind: 'tsubame' });
+  while (!play(seed)) seed++;
+  const { g, rec } = play(seed);
   rec.add(g, 2100);
   tsumogiri(g, 2);
   passAll(g);

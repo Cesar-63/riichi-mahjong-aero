@@ -1848,11 +1848,12 @@ export function createTable3D(container, { onPick, signal } = {}) {
     for (const e of v.events) if (e.type === 'cheat' && e.id > cheatSeen && GESTURE_SECS[e.kind]) playCheat(e);
     cheatSeen = Math.max(cheatSeen, top);
   }
-  // the tiles of a seat's row of the live wall, in draw order
-  function wallRow(v, seat) {
+  // the tiles of a seat's row of the live wall, in draw order (dead: the
+  // face-down tiles of the dead wall in that row too)
+  function wallRow(v, seat, dead = false) {
     if (!v.wall || isWashizu(v)) return [];
     const out = [];
-    for (let slot = v.wall.liveTaken; slot < 122; slot++) {
+    for (let slot = v.wall.liveTaken; slot < (dead ? 136 : 122); slot++) {
       const o = objects.get(`w${slot}`);
       if (o && slotSeat(v.wall.breakStack, slot) === seat) out.push({ key: `w${slot}`, o, slot });
     }
@@ -1890,7 +1891,9 @@ export function createTable3D(container, { onPick, signal } = {}) {
         const r = (e.seat - v.seat + 4) % 4;
         const along = new THREE.Vector3(1, 0, 0).applyQuaternion(qSeat[r]);
         const out = new THREE.Vector3(0, 0, 1).applyQuaternion(qSeat[r]);
-        const row = wallRow(v, e.seat);
+        // the loaded dice broke the cheat's own wall: what is left of its
+        // row is mostly the dead wall, which it squares up too
+        const row = wallRow(v, e.seat, e.kind === 'tsumikomi');
         const n = row.length;
         const items = [];
         if (e.kind === 'oruga') {

@@ -72,6 +72,8 @@ test('tsumikomi: the next deal brings a dragon triplet that is dora', () => {
     const dragon = [31, 32, 33].find((t) => c[t] >= 3);
     assert.ok(dragon !== undefined, `seed ${seed}: a dragon triplet`);
     assert.equal(doraFromIndicator(tileType(k.dead[4])), dragon, 'the triplet is dora');
+    const sum = k.dice[0] + k.dice[1];
+    assert.equal((g.dealer() + sum - 1) % 4, seat, 'the loaded dice break the cheat\'s own wall');
     assert.equal(g.s.cheats.uses[seat].tsumikomi, CHEATS.tsumikomi.uses - 1);
     assert.equal(g.s.cheats.armed[seat], false);
     assert.ok(g.s.events.some((e) => e.type === 'cheat' && e.seat === seat && e.kind === 'tsumikomi'));
@@ -122,12 +124,28 @@ test('oruga: a hand tile into the own part of the wall, the tile asked for out o
   assert.ok(played > 20);
 });
 
-test('tsubame-gaeshi: the hand becomes tenpai with a tile to throw away', () => {
-  for (let seed = 1; seed <= 40; seed++) {
+test('tsubame-gaeshi: only from the wall in front of the seat; the hand becomes tenpai', () => {
+  let played = 0;
+  let noRow = 0;
+  for (let seed = 1; seed <= 60; seed++) {
     const g = garito(seed);
     const seat = g.k.turn;
+    const front = ownWall(g.k, seat).map((i) => g.k.wall[i]);
+    if (front.length < 14) {
+      // no row of the wall in front: not in the air
+      noRow++;
+      assert.equal(g.canCheat(seat, 'tsubame'), false);
+      assert.equal(g.view(seat).cheats.noWall.tsubame, true);
+      assert.throws(() => g.act(seat, { type: 'cheat', kind: 'tsubame' }), /no puedes/);
+      continue;
+    }
+    if (!g.canCheat(seat, 'tsubame')) continue; // the row does not make a ready hand
+    played++;
+    const before = g.k.hands[seat].slice();
     g.act(seat, { type: 'cheat', kind: 'tsubame' });
     const k = g.k;
+    // every tile that came into the hand was in the wall in front of the seat
+    for (const id of k.hands[seat]) assert.ok(before.includes(id) || front.includes(id), `seed ${seed}: tile from somebody else's wall`);
     assert.equal(k.hands[seat].length, 14);
     assert.ok(k.hands[seat].includes(k.drawn));
     const rest = k.hands[seat].filter((id) => id !== k.drawn);
@@ -140,6 +158,8 @@ test('tsubame-gaeshi: the hand becomes tenpai with a tile to throw away', () => 
     checkLog(g, seat);
     majiangAction(g, seat);
   }
+  assert.ok(played > 15, `played ${played}`);
+  assert.ok(noRow > 0, 'some deals leave no row in front of the dealer');
 });
 
 test('tenpaiTypes: thirteen tiles in tenpai plus a tile that does not win', () => {
@@ -153,7 +173,9 @@ test('tenpaiTypes: thirteen tiles in tenpai plus a tile that does not win', () =
 });
 
 test('accusation: right is chombo and the hand is played again; wrong pays the fine', () => {
-  const g = garito(3);
+  let seed = 3;
+  while (!garito(seed).canCheat(garito(seed).k.turn, 'tsubame')) seed++;
+  const g = garito(seed);
   const cheat = g.k.turn;
   const [a, b] = [1, 2].map((d) => (cheat + d) % 4);
   // nobody cheated yet: a wrong accusation

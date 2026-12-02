@@ -44,6 +44,8 @@ function cryptoRandom() {
 }
 
 const SEATS = [0, 1, 2, 3];
+// live tiles a seat needs in front of it for the swallow return: a row (7 stacks)
+const TSUBAME_ROW = 14;
 
 export { deadSlot };
 
@@ -167,7 +169,14 @@ export class Game {
     const dead = tiles.splice(tiles.length - 14, 14);
     // Dice choose whose wall is broken and where (counting the dealer as 1,
     // counter-clockwise; then that many stacks from the wall's right end).
-    const dice = [1 + Math.floor(this.rng() * 6), 1 + Math.floor(this.rng() * 6)];
+    let dice = [1 + Math.floor(this.rng() * 6), 1 + Math.floor(this.rng() * 6)];
+    // loaded dice (tsumikomi): they always break the cheat's own wall, the
+    // one it stacked
+    if (stacker !== undefined) {
+      const fits = [];
+      for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) if ((this.dealer() + a + b - 1) % 4 === stacker) fits.push([a, b]);
+      dice = fits[Math.floor(this.rng() * fits.length)];
+    }
     const sum = dice[0] + dice[1];
     const breakWall = (this.dealer() + sum - 1) % 4;
     const four = (v) => SEATS.map(() => (typeof v === 'function' ? v() : v));
@@ -1004,7 +1013,42 @@ export class Game {
     if (s.phase !== 'turn' || k.turn !== seat || k.drawn === null || k.afterCall || k.riichi[seat]) return false;
     if (c.turnUsed === s.drawSeq || k.fluid || s.config.washizu) return false;
     if (kind === 'oruga') return ownWall(k, seat).length > 0;
-    return k.melds[seat].length === 0 && k.wall.length >= 20;
+    return k.melds[seat].length === 0 && !!this.tsubamePlan(seat);
+  }
+
+  // Whether a trick could be played now but for the wall: the seat has no
+  // live wall left in front of it (or, for the swallow return, not a row
+  // long enough to make the hand ready from). For the tray's note.
+  noWall(seat, kind) {
+    if (kind === 'tsumikomi' || this.canCheat(seat, kind)) return false;
+    const k = this.k;
+    const c = this.s.cheats;
+    const ok = c && c.uses[seat][kind] > 0 && this.s.phase === 'turn' && k.turn === seat && k.drawn !== null
+      && !k.afterCall && !k.riichi[seat] && c.turnUsed !== this.s.drawSeq && (kind === 'oruga' || k.melds[seat].length === 0);
+    return !!ok;
+  }
+
+  // The swallow return is made only from the wall in front of the seat: at
+  // least a row of TSUBAME_ROW live tiles there that, with the hand, makes
+  // a ready hand. The plan (14 tile types, the last one to throw away) is
+  // worked out with chance fixed by the draw, so the check and the trick
+  // agree; it is kept for the draw.
+  tsubamePlan(seat) {
+    const k = this.k;
+    const key = `${this.s.drawSeq}:${seat}:${k.hands[seat].join()}:${k.wall.join()}`;
+    if (this.tsubameCache && this.tsubameCache.key === key) return this.tsubameCache.types;
+    const own = ownWall(k, seat).map((i) => k.wall[i]);
+    let types = null;
+    if (own.length >= TSUBAME_ROW) {
+      let seed = (this.s.drawSeq || 0) * 4 + seat + 1;
+      const rng = () => {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        return seed / 2147483648;
+      };
+      types = tenpaiTypes(counts34([...k.hands[seat], ...own]), rng, 200);
+    }
+    this.tsubameCache = { key, types };
+    return types;
   }
 
   cheat(seat, a) {
@@ -1029,17 +1073,14 @@ export class Game {
       c.uses[seat].oruga--;
       return this.suspect(seat, 'oruga', { slot: wallSlot(k, i) });
     }
-    // tsubame: the hand changes places with a row of tiles made ready, from
-    // the seat's own part of the wall if they are there, else from the
-    // rest of the live wall; the tile to throw away is the drawn one
+    // tsubame: the hand changes places with the row made ready in the wall
+    // in front of the seat (never tiles from anybody else's part); the
+    // tile to throw away is the drawn one
     const own = ownWall(k, seat).map((i) => k.wall[i]);
-    const rest = k.wall.filter((id) => !own.includes(id));
-    let types = tenpaiTypes(counts34([...hand, ...own]), this.rng);
-    if (!types) types = tenpaiTypes(counts34([...hand, ...k.wall]), this.rng);
-    if (!types) throw new Error('El muro no da para un tsubame-gaeshi');
+    const types = this.tsubamePlan(seat).slice();
     c.turnUsed = s.drawSeq;
     const junk = types.pop();
-    const ids = idsFor([...types, junk], [hand, own, rest]);
+    const ids = idsFor([...types, junk], [hand, own]);
     const out = hand.filter((id) => !ids.includes(id));
     const into = ids.filter((id) => !hand.includes(id));
     const done = new Set();
@@ -1139,6 +1180,8 @@ export class Game {
       armed: c.armed[seat],
       accused: c.accused[seat],
       can,
+      // tricks that only the wall missing in front of me stops now
+      noWall: Object.fromEntries(CHEAT_KINDS.map((x) => [x, this.noWall(seat, x)])),
       wall: can.oruga ? ownWall(k, seat).map((i) => ({ id: k.wall[i], slot: wallSlot(k, i) })) : null,
       log: c.log.map((x) => (x.caught || x.seat === seat ? x : null)).filter(Boolean),
     };
