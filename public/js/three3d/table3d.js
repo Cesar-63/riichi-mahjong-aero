@@ -2278,6 +2278,8 @@ export function createTable3D(container, { onPick, signal } = {}) {
       showPeople(!!on);
       if (lastView) seatCharacters(lastView[0]);
     },
+    // stop drawing while the game screen is hidden, and start again (#72)
+    setActive: world.setActive,
     destroy: world.destroy,
   };
 }
