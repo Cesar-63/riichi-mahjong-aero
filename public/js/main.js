@@ -196,7 +196,9 @@ function showLobby(data) {
   $('#waiting').classList.toggle('hidden', !inRoom);
   $('#queue-hint').classList.add('hidden');
   if (data.spectator) {
-    q.innerHTML = `Hay una partida en curso en la sala «${escapeHTML(data.room)}» (${data.names.map(escapeHTML).join(', ')}). Prueba otro nombre de sala.`;
+    // it can be watched, late and with every hand open (#67)
+    const watch = data.watchDelay ? ` O <a href="repeticion.html?sala=${encodeURIComponent(data.room)}" target="_blank" rel="noopener">mírala</a> con ${Math.round(data.watchDelay / 60000) || 1} min de retraso.` : '';
+    q.innerHTML = `Hay una partida en curso en la sala «${escapeHTML(data.room)}» (${data.names.map(escapeHTML).join(', ')}). Prueba otro nombre de sala.${watch}`;
     return;
   }
   if (!inRoom) {
@@ -356,7 +358,7 @@ function showGame(v) {
   if (holdModal) hideModal();
   else if (v.phase === 'result' && v.result) showModal(resultHTML(v), 'result');
   else if (v.phase === 'coin') showModal(coinHTML(v), 'coin');
-  else if (v.phase === 'end' && v.final) showModal(finalHTML(v, state.room, citySeat() ? ['Volver al pueblo', '街へ'] : undefined), 'final');
+  else if (v.phase === 'end' && v.final) showModal(finalHTML(v, state.room, citySeat() ? ['Volver al pueblo', '街へ'] : undefined, state.lastData && state.lastData.record), 'final');
   else hideModal();
 
   autoPlay(v, ui);

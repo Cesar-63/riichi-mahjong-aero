@@ -86,3 +86,39 @@ test('two hard bots play a whole game with two normal ones, always with a legal 
   assert.equal(g.s.final.reduce((n, f) => n + f.score, 0), 100000);
   assert.ok(seen.discard > 0 && seen.pass > 0);
 });
+
+test('Mortal reviews a recorded hand: every decision of a seat, the move made and the loss', async () => {
+  const { reviewHand, actualAction, describeAction } = await import('../server/engine/mortal/review.js');
+  // what a seat did, read from the log
+  const log = [
+    { type: 'start_kyoku' },
+    { type: 'tsumo', actor: 0, pai: '5mr' },
+    { type: 'dahai', actor: 0, pai: '5mr', tsumogiri: true },
+    { type: 'chi', actor: 1, target: 0, pai: '5m', consumed: ['6m', '7m'] },
+    { type: 'dahai', actor: 1, pai: 'E', tsumogiri: false },
+    { type: 'tsumo', actor: 2, pai: '1p' },
+  ];
+  assert.equal(actualAction(log, 2, 0), 34, 'the red five');
+  assert.equal(actualAction(log, 3, 1), 38, 'chi with the called tile lowest');
+  assert.equal(actualAction(log, 3, 2), 45, 'seat 2 let it go');
+  assert.equal(actualAction(log, 5, 2), 45, 'and the east, drawing next');
+  assert.deepEqual(describeAction(37), { kind: 'riichi' });
+  assert.deepEqual(describeAction(35), { kind: 'discard', pai: '5pr' });
+
+  const g = Game.create(['A', 'B', 'C', 'D'], {}, mulberry32(21));
+  while (g.s.phase !== 'result') {
+    const seat = g.pendingSeats()[0];
+    g.act(seat, majiangAction(g, seat));
+  }
+  const decisions = await reviewHand(g.s.k.mjai, 0);
+  assert.ok(decisions.length >= 5, 'one per decision');
+  for (const d of decisions) {
+    assert.ok(d.loss >= 0);
+    assert.equal(d.options[0].action, d.best);
+    assert.equal(d.options[0].loss, 0);
+    assert.equal(d.loss === 0, d.actual === d.best || d.options.some((o) => o.action === d.actual && o.loss === 0));
+  }
+  // seat 0's discards are all there
+  const discards = g.s.k.mjai.filter((e) => e.type === 'dahai' && e.actor === 0).length;
+  assert.ok(decisions.filter((d) => d.actual <= 36).length >= discards - 2);
+});

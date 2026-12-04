@@ -64,8 +64,10 @@ permiten que el juego sea cerrado y se pueda vender.
 1. **Separar el núcleo desde la Edición 1.** El código compartido (reglas,
    motor, mesa 3D, animaciones) no puede depender de Mortal, para que la
    Edición 2 pueda ser cerrada. Hoy se cumple: Mortal está aislado en
-   `server/engine/mortal/` y solo lo usa `bot.js`, y `mjai.js` solo implementa
-   el formato de eventos. Todos los commits son del autor del proyecto o
+   `server/engine/mortal/` y solo lo usan `bot.js` y la opinión de Mortal en
+   las repeticiones (`server/replay.js`, que lo carga aparte y sigue sin él);
+   `mjai.js` solo implementa el formato de eventos, y los comentarios sin IA
+   (`server/engine/analysis.js`) no lo tocan. Todos los commits son del autor del proyecto o
    hechos con Claude, así que el autor es dueño del código y puede publicarlo
    bajo AGPL en la Edición 1 y usarlo cerrado en la Edición 2. Hay que
    mantenerlo así: si entran colaboradores, que acepten que su código pueda
