@@ -53,6 +53,14 @@ function upstashStore(url, token) {
     },
     // One round trip: write the entries and release the lock.
     saveUnlock: (entries, lockKey) => pipeline([...entries.map(([k, v, px]) => ['SET', k, v, 'PX', String(px)]), ['DEL', lockKey]]),
+    delMany: (keys) => (keys.length ? one('DEL', ...keys) : null),
+    // A capped list, newest first: pushes v and returns what fell off the end.
+    listPush: async (k, v, max) => {
+      const [, dropped] = await pipeline([['LPUSH', k, v], ['LRANGE', k, String(max), '-1'], ['LTRIM', k, '0', String(max - 1)]]);
+      return dropped || [];
+    },
+    listRange: async (k, start, stop) => (await one('LRANGE', k, String(start), String(stop))) || [],
+    listRemove: (k, v) => one('LREM', k, '0', v),
   };
 }
 
@@ -103,6 +111,19 @@ function memoryStore() {
     saveUnlock: async (entries, lockKey) => {
       for (const [k, v, px] of entries) data.set(k, { v, exp: Date.now() + px });
       data.delete(lockKey);
+    },
+    delMany: async (keys) => {
+      for (const k of keys) data.delete(k);
+    },
+    listPush: async (k, v, max) => {
+      const list = [v, ...(live(k)?.v || [])];
+      data.set(k, { v: list.slice(0, max) });
+      return list.slice(max);
+    },
+    listRange: async (k, start, stop) => (live(k)?.v || []).slice(start, stop < 0 ? undefined : stop + 1),
+    listRemove: async (k, v) => {
+      const e = live(k);
+      if (e) e.v = e.v.filter((x) => x !== v);
     },
   };
 }

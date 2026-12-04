@@ -9,6 +9,7 @@ import {
   BLOOD_OPTIONS, bloodButtons, bloodLabel, bloodTag, roundBloodHTML, coinHTML, showCoinTosses, applyBloodScreen, machineHTML,
 } from './blood-ui.js';
 import { CHEAT_OPTIONS, cheatButtons, trayHTML, orugaHTML, cheatNews } from './cheats-ui.js';
+import { initReports, noteView } from './report.js';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -123,6 +124,8 @@ function toast(msg) {
 function apply(data) {
   if (state.inCity) return; // walking in town: no room to follow
   state.version = data.version;
+  state.lastData = data; // for a report (#121)
+  if (data.game) noteView(data.game);
   if (data.status === 'finished' && state.leftFinished) {
     showLobby({ queue: [], inQueue: false, room: data.room });
     return;
@@ -1393,6 +1396,53 @@ $('#city-intro-on').addEventListener('change', (e) => store.set('mj.cityIntro', 
 $('#city-go').addEventListener('click', () => walkCity(null));
 $('#city-back').addEventListener('click', leaveCity);
 $('#city .city-exit').addEventListener('click', leaveCity);
+
+// ------------------------------------------------------------------ reports (#121)
+
+// Which screen the player is looking at, in words
+function screenName() {
+  if (!$('#city').classList.contains('hidden')) return $('#city .city-hud').classList.contains('hidden') ? 'ciudad (elegir personaje)' : 'ciudad';
+  if (!$('#game').classList.contains('hidden')) return state.view && state.view.final ? 'partida terminada' : 'partida';
+  if (!$('#waiting').classList.contains('hidden')) return 'sala de espera';
+  return 'menú';
+}
+// The lines under the screenshot: what the HUD around the table said
+function reportCaption(screen) {
+  const when = new Date().toLocaleString('es');
+  if (screen.startsWith('ciudad')) {
+    const zone = $('#city .city-zone').textContent.trim();
+    return [`Ciudad${zone ? ` · ${zone}` : ''} · ${when}`];
+  }
+  const v = state.view;
+  if (!v || $('#game').classList.contains('hidden')) return [`${screen} · sala ${state.room} · ${when}`];
+  const hand = `${WIND_ES[v.round] || '?'} ${v.kyokuNum + 1}${v.honba ? ` · ${v.honba} honba` : ''} · Depósitos ${v.kyoutaku} · Quedan ${v.wallLeft} · fase ${v.phase}`;
+  const people = v.players.map((p, abs) => `${abs === v.seat ? 'Tú' : p.name} (${WIND_ES[p.wind]}${abs === v.dealer ? ', oya' : ''}${p.riichi ? ', riichi' : ''}) ${p.score}`).join(' · ');
+  return [`Sala ${state.room} · ${hand} · ${when}`, people];
+}
+initReports({
+  toast,
+  getContext: () => {
+    const screen = screenName();
+    return {
+      token,
+      name: (state.name || $('#name').value || '').trim(),
+      room: state.room,
+      // the server adds its copy of the room only if this browser is in it
+      inRoom: !screen.startsWith('ciudad'),
+      screen,
+      // the sheet's subtitle: where it happened
+      where: screen === 'partida' && state.view ? `Partida · ${WIND_ES[state.view.round] || '?'} ${state.view.kyokuNum + 1} · quedan ${state.view.wallLeft}` : screen[0].toUpperCase() + screen.slice(1),
+      caption: reportCaption(screen),
+      mode: state.mode,
+      version: state.version,
+      options: { timing: state.timing, wall: state.wall, tiles: state.tiles, blood: state.blood, cheats: state.cheats, botLevels: state.botLevels, character: state.character },
+      ui: state.ui,
+      view: state.view,
+      lobby: state.lastData && !state.lastData.game ? state.lastData : null,
+      city: city ? city.snapshot() : null,
+    };
+  },
+});
 
 $('#name').value = state.name;
 $('#room').value = state.room.startsWith('bots-') ? 'publica' : state.room;

@@ -296,6 +296,39 @@
     </ul>
     <form method="dialog"><button class="paper" type="submit">Cerrar</button></form>
   </dialog>
+  <!-- reports (#121): the red warning sign, on every screen -->
+  <button id="report-btn" type="button" aria-label="Reportar un problema" title="Reportar un problema"></button>
+  <dialog id="report-dialog" class="sheet crumpled" aria-labelledby="report-title">
+    <form id="report-form" method="dialog">
+      <h2 id="report-title">Reportar un problema <span class="jp">報告</span></h2>
+      <p class="report-where" id="report-where"></p>
+      <label class="report-field"><span>¿Qué pasó?</span>
+        <textarea id="report-text" maxlength="2000" rows="5" placeholder="Qué estabas haciendo, qué pasó y qué esperabas que pasara."></textarea></label>
+      <div class="report-who">
+        <label class="report-field"><span>Tu nick <small>(opcional)</small></span>
+          <input id="report-nick" maxlength="24" autocomplete="nickname" placeholder="Anónimo"></label>
+        <label class="check"><input type="checkbox" id="report-anon"> Enviar anónimo</label>
+      </div>
+      <figure id="report-shot">
+        <img id="report-shot-img" alt="Pantallazo de la partida">
+        <figcaption>
+          <label class="check"><input type="checkbox" id="report-attach"> Adjuntar el pantallazo</label>
+          <small id="report-shot-note"></small>
+          <button type="button" id="report-exact" class="paper" title="El navegador pide permiso para compartir esta pestaña y se toma una sola imagen">Captura exacta de la pestaña</button>
+        </figcaption>
+      </figure>
+      <details class="report-what">
+        <summary>Qué más se envía</summary>
+        <p>Lo que ve tu pantalla de la partida (tu mano, la mesa y los puntos), la configuración del juego, las últimas jugadas, los errores del navegador y tu navegador y tamaño de pantalla. Si estás en una sala, el servidor agrega su copia de la mesa, sin las claves de los jugadores. Nunca se envía la clave de tu asiento.</p>
+      </details>
+      <p class="note">La partida sigue mientras escribes.</p>
+      <p id="report-status" role="status"></p>
+      <div class="report-actions">
+        <button type="button" id="report-cancel" class="paper plain">Cancelar</button>
+        <button type="submit" id="report-send" class="paper seal"><span class="es">Enviar</span><span class="jp">送信</span></button>
+      </div>
+    </form>
+  </dialog>
   <div id="toast" role="status"></div>
   <script type="module" src="js/main.js"></script>
 </body>

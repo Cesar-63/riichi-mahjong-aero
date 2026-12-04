@@ -5,6 +5,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { POST } from './api/game.js';
+import { POST as report } from './api/report.js';
 import { GET as health } from './api/health.js';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
@@ -21,10 +22,11 @@ const types = {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
-  if (url.pathname === '/api/game' && req.method === 'POST') {
+  const post = { '/api/game': POST, '/api/report': report }[url.pathname];
+  if (post && req.method === 'POST') {
     const chunks = [];
     for await (const c of req) chunks.push(c);
-    const response = await POST(new Request(url, { method: 'POST', body: Buffer.concat(chunks) }));
+    const response = await post(new Request(url, { method: 'POST', body: Buffer.concat(chunks) }));
     res.writeHead(response.status, { 'Content-Type': 'application/json' });
     res.end(await response.text());
     return;
