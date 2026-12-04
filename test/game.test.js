@@ -732,3 +732,44 @@ test('blood: random games run to completion, alone and by teams', () => {
   }
   assert.ok(coins > 0 && dead > 0, `coins ${coins}, dead ${dead}`);
 });
+
+test('discardsAfter: every discard, riichi included, counted from hand to hand (Tōzai relief, #74)', () => {
+  const rng = mulberry32(74);
+  const g = Game.create(['A', 'B', 'C', 'D'], {}, rng);
+  let seen = 0;
+  const counted = [0, 0, 0, 0];
+  const made = [0, 0, 0, 0];
+  let riichis = 0;
+  let hands = 0;
+  let key = null;
+  for (let steps = 0; hands < 3 && g.s.phase !== 'end'; steps++) {
+    assert.ok(steps < 5000);
+    const k = `${g.s.round}-${g.s.kyokuNum}-${g.s.honba}`;
+    if (k !== key) {
+      key = k;
+      hands++;
+    }
+    const [seat] = g.pendingSeats();
+    if (g.s.phase === 'turn') {
+      const o = g.turnOptions(seat);
+      if (o.riichi.length) {
+        g.act(seat, { type: 'riichi', tile: o.riichi[0] });
+        riichis++;
+      } else {
+        // the discard that keeps the hand closest to tenpai
+        const me = g.s.k.hands[seat];
+        const sh = (id) => shanten(counts34(me.filter((x) => x !== id)), g.s.k.melds[seat].length);
+        g.act(seat, { type: 'discard', tile: o.discard.reduce((a, b) => (sh(b) < sh(a) ? b : a)) });
+      }
+      made[seat]++;
+    } else g.defaultAction(seat);
+    // asked after every action, as the handler does
+    for (const e of g.discardsAfter(seen)) counted[e.seat]++;
+    seen = Math.max(seen, ...g.s.events.map((e) => e.id));
+  }
+  assert.ok(hands >= 2, 'more than one hand');
+  assert.deepEqual(counted, made);
+  assert.deepEqual(g.discardsAfter(seen), []);
+  // riichi discards count too (this seed sees some)
+  assert.ok(riichis > 0);
+});

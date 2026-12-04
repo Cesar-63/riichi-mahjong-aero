@@ -68,8 +68,15 @@ servidor. Es una prueba de concepto comunitaria y sin fines de lucro.
      compañeros se sientan uno al lado del otro (se sortea qué equipo empieza
      de Este y el orden dentro de cada equipo). Ver
      [Juego por equipos](#juego-por-equipos).
-   - **Práctica**: contra bots, sin código de sala; con **Con Bot 1 de
-     compañero** se juega por equipos. Ver [Práctica](#práctica-contra-bots).
+   - **Tōzai** (東西戦, Este contra Oeste, 8 jugadores por parejas): en la
+     sala de espera (máximo 8) eliges una de las cuatro **parejas** (Este 1,
+     Este 2, Oeste 1, Oeste 2; 2 por pareja), marcas **Estoy listo** y el
+     anfitrión pulsa **Comenzar** cuando están los 8 listos. Ver
+     [Modo Tōzai](#modo-tōzai-este-contra-oeste).
+   - **Práctica**: contra bots, sin código de sala. **Bot 1 en práctica**:
+     **Rival** (tú contra 3 bots), **De compañero** (por equipos) o **De
+     pareja** (Tōzai: Bot 1 es tu relevo y otras tres parejas de bots
+     completan la mesa). Ver [Práctica](#práctica-contra-bots).
      En práctica también se elige **Mañas** (Sin mañas, o **Garito**: tú y
      los bots hacen trampas y se acusan; ver
      [Modo garito](#modo-garito-trampas)).
@@ -814,19 +821,64 @@ Solo en el modo **Por equipos**:
 - Los puntos y el uma siguen siendo individuales; al final se suma el
   resultado de cada equipo y gana el que tenga más.
 
+## Modo Tōzai (Este contra Oeste)
+
+Inspirado en la final de la batalla Este–Oeste (東西戦) del manga *Ten:
+Tenhōdōri no Kaidanji*: 8 personas en una mesa de 4 asientos.
+
+- **Dos bandos de 4**, Este y Oeste. Cada bando ocupa dos asientos uno al
+  lado del otro (se sortea cuál empieza de Este y en qué asiento va cada
+  pareja), y cada asiento lo comparte una **pareja**: el **titular** (el
+  primero que entró a la pareja en la sala de espera) empieza jugando y el
+  **relevo** espera.
+- **Relevo:** cada 6 descartes del asiento (el anfitrión elige en la sala
+  **Cada 3**, **Cada 6** o **Cada 10**, como en el manga; al abrir la sala o
+  en práctica se elige en el menú, en **Relevo**) los dos se cambian. El
+  cambio cae justo después del descarte que cumple la cuenta, así nunca corta
+  una decisión a medias, y quien entra hereda la mano tal como está: fichas,
+  llamadas, riichi (sigue con el tsumogiri automático) y furiten. Cada
+  asiento lleva su propia cuenta, que **sigue de una mano a la otra**: el
+  relevo puede caer a mitad de mano.
+- **El que espera** (en la banca, 控え) ve la mesa desde su asiento y la
+  **mano de su pareja** en vivo, como suya, pero no puede jugar ni aceptar el
+  resultado. Nunca ve la mano de la otra pareja de su bando ni la de los
+  rivales. Puede ayudar como por equipos: **pedir un descarte** (clic en una
+  ficha de la fila "Mano de tu pareja") y **Sin riichi**; a la pareja le
+  llega como "X te pide ▢" y "X: no riichi". Al cambiar, lo pedido se borra.
+- **En la mesa:** la placa de cada asiento muestra a quien juega y "⇄ N",
+  los descartes que faltan para su relevo (al pasar el mouse, quién entra);
+  "bando" marca a tu compañero de bando. La papeleta de la ronda dice tu
+  bando y tu cuenta ("tu relevo, X, entra en N descartes", o desde la banca
+  "juega X, entras en N descartes"). Al cambiar un asiento sale un aviso:
+  **¡Te toca!** cuando entras, **Relevo** cuando sales y **Entra X** en los
+  demás asientos; con personajes, en el asiento se sienta el de quien entra.
+- **Puntaje:** el normal del juego, por asiento (por pareja). La hoja final
+  muestra el resultado de cada pareja ("Ana y Beto") y la suma de cada bando,
+  y gana el bando que sume más.
+- **Bots:** con **Empezar y rellenar con bots**, quien no eligió pareja entra
+  a la que tenga menos gente (así juega de titular) y los bots ocupan los
+  lugares libres, de titular o de relevo. Un relevo bot juega como en la
+  práctica y obedece lo que le pidas.
+- Por ahora se juega sin [duelo de sangre](#modo-duelo-de-sangre) (¿de quién
+  sería la sangre, con dos por asiento?) ni [mañas](#modo-garito-trampas).
+  Las reglas duras del manga (solo valen las manos de mangan o más, puntaje
+  por descuento y eliminación) quedan para más adelante.
+
 ## Práctica (contra bots)
 
 En el menú principal, el modo **Práctica** con **Empezar práctica** crea una
-sala privada (`bots-…`) y empieza al instante: tú contra 3 bots o, con **Con
-Bot 1 de compañero**, tú y **Bot 1** (Equipo Norte) contra Bot 2 y Bot 3 por
-equipos. Sirve para jugar sin juntar a 4 personas. Cualquier sala cuyo código
+sala privada (`bots-…`) y empieza al instante: tú contra 3 bots; con **Bot 1
+en práctica: De compañero**, tú y **Bot 1** (Equipo Norte) contra Bot 2 y Bot
+3 por equipos; con **De pareja**, Tōzai: tú de titular y Bot 1 de relevo en
+el bando Este, contra Bot 2 a Bot 7 (los bots 4 a 7 juegan en nivel normal).
+Sirve para jugar sin juntar a 4 personas. Cualquier sala cuyo código
 empiece por `bots-` funciona así, y los mismos bots ocupan los asientos libres
 con **Empezar y rellenar con bots**.
 
 ### Personajes
 
 Jugar con personajes es **opcional** y vale para cualquier modo (clásico,
-por equipos y práctica): marca **Jugar con personajes** en el lobby, o en
+por equipos, Tōzai y práctica): marca **Jugar con personajes** en el lobby, o en
 **Configuración** (también en medio de una partida). Es una preferencia de
 cada jugador y queda guardada en el navegador: sin marcarla, la mesa se ve
 como siempre (sillas vacías, marcos de los rivales arriba, la vista baja de
@@ -1029,7 +1081,9 @@ mesa 3D real para mirar las animaciones de cerca y afinarlas:
   inicio de mano con el agujero, una mano con fichas de vidrio, y riichi y
   ron con los ura saliendo del agujero), y el duelo de sangre (600 cc, 1200 cc
   con una alucinación de cada tipo, 1600 cc al borde, un ron que te quita
-  sangre con su cinemática, la moneda y la muerte). Salen de
+  sangre con su cinemática, la moneda y la muerte), y **Tōzai: el relevo**
+  (miras desde la banca, cambia el asiento de enfrente con su aviso y
+  después entras tú: "¡Te toca!"). Salen de
   `public/lab/scenarios.json`, que arma `npm run lab:scenarios` con el motor
   del juego (manos y muros preparados, siempre iguales).
 - **Partida de exhibición**: las 13 manos de la partida entre bots elegida
@@ -1126,6 +1180,7 @@ public/img/              Dibujos SVG del salón (lámpara, luz, humo, pared, mar
 public/js/shared/        Modelo de fichas, lista de personajes, niveles de la racha (streak.js), reglas del duelo de sangre (blood.js), las mañas del garito (cheats.js) y registro de jugadas de la vista de transmisión (playlog.js) y qué riichi tienen cinemática (drama.js)
 public/js/blood-ui.js    Duelo de sangre en pantalla: opción, medidor, moneda, efectos
 public/js/cheats-ui.js   Modo garito en pantalla: opción, bandeja de mañas, acusación, selector de la oruga
+public/js/relay-ui.js    Modo Tōzai en pantalla: relevo en las placas, la papeleta y el aviso al cambiar
 public/js/three3d/       Mesa 3D (three.js); tuning.js: velocidades, tiempos y luz; climate.js: climas de la racha; hallucinate.js: alucinaciones del duelo de sangre; bloodmachine.js: sus máquinas de sangre; gestures.js: gestos de las mañas del garito; payments.js: pago con palitos (física); sticks.js: palitos del cajón y quién le paga a quién
 public/js/report.js      El letrero de reportes: pantallazo, estado del cliente, errores y la hoja
 public/reportes.html     Lectura de los reportes (js/reports-admin.js), con REPORTS_KEY

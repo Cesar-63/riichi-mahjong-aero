@@ -650,3 +650,321 @@ test('blood duel by teams: a player asks to be the duelist in the waiting room',
   const { game } = await call({ op: 'start', token: tokens[0] });
   assert.deepEqual(game.blood.duelists.map((x) => game.players[x].name).sort(), ['P1', 'P3']);
 });
+
+// ------------------------------------------------------------ Tōzai (#74)
+
+const tozaiTokens = ['a', 'b', 'c', 'd', 'e', 'f', '1', '2'].map((c) => c.repeat(32));
+
+// Eight players join a Tōzai room and take the pairs in order (P0 and P1 in
+// E1, P2 and P3 in E2, ...: the even ones start playing), get ready and the
+// host starts. Returns the call helper.
+async function startTozai(store, room, now, extra = {}) {
+  const call = async (body) => (await handle({ room, ...body }, store, now)).body;
+  for (let i = 0; i < 8; i++) await call({ op: 'join', token: tozaiTokens[i], name: `P${i}`, hb: true, mode: 'tozai', ...extra });
+  for (let i = 0; i < 8; i++) {
+    await call({ op: 'team', token: tozaiTokens[i], team: ['E1', 'E2', 'W1', 'W2'][i >> 1] });
+    await call({ op: 'ready', token: tozaiTokens[i], ready: true });
+  }
+  const r = await call({ op: 'start', token: tozaiTokens[0] });
+  assert.equal(r.status, 'playing');
+  return call;
+}
+
+// Who is where: for each seat, the token playing it and the one on its bench.
+async function tozaiSeats(call) {
+  const seats = [{}, {}, {}, {}];
+  for (const token of tozaiTokens) {
+    const v = (await call({ op: 'poll', token })).game;
+    seats[v.seat][v.bench ? 'bench' : 'active'] = token;
+  }
+  return seats;
+}
+
+// One action of whoever has a decision (the drawn tile out, pass, ok).
+// Returns { token, seat, discard } or null when nobody has one.
+async function tozaiStep(call, seats) {
+  for (const s of seats) {
+    const v = (await call({ op: 'poll', token: s.active })).game;
+    const o = v.options;
+    if (!o) continue;
+    let action;
+    if (o.kind === 'turn') action = { type: 'discard', tile: o.discard.includes(v.drawn) ? v.drawn : o.discard[o.discard.length - 1] };
+    else if (o.kind === 'response') action = { type: 'pass' };
+    else continue;
+    const r = await call({ op: 'act', token: s.active, action });
+    assert.equal(r.error, undefined);
+    return { token: s.active, seat: v.seat, discard: o.kind === 'turn' };
+  }
+  for (const s of seats) {
+    const v = (await call({ op: 'poll', token: s.active })).game;
+    if (v.phase === 'result' && !v.result.ready[v.seat]) {
+      await call({ op: 'act', token: s.active, action: { type: 'ok' } });
+      return { token: s.active, seat: v.seat, discard: false };
+    }
+  }
+  return null;
+}
+
+test('Tōzai waiting room: eight players, pairs of two, the relief, ready and host start', async () => {
+  globalThis.__mjStore = new Map();
+  const store = createStore({});
+  const now = 80_000_000;
+  const call = async (body) => (await handle({ room: 'tz1', ...body }, store, now)).body;
+  for (let i = 0; i < 8; i++) {
+    const r = await call({ op: 'join', token: tozaiTokens[i], name: `P${i}`, hb: true, mode: 'tozai' });
+    assert.equal(r.mode, 'tozai');
+    assert.equal(r.size, 8);
+    assert.equal(r.queue.length, i + 1);
+    assert.equal(r.status, 'lobby', 'Tōzai waits for the host');
+  }
+  assert.match((await call({ op: 'join', token: '9'.repeat(32), name: 'X', mode: 'tozai' })).error, /llena \(8\/8\)/);
+  assert.ok((await call({ op: 'join', token: '8'.repeat(32), name: 'Y', mode: 'teams' })).error, 'mode must match the room');
+  // the blood duel stays off in Tōzai
+  assert.ok((await call({ op: 'blood', token: tozaiTokens[0], blood: 'washizu' })).error);
+  // pairs: two to a pair; the first to take it plays first
+  await call({ op: 'team', token: tozaiTokens[1], team: 'E1' });
+  await call({ op: 'team', token: tozaiTokens[0], team: 'E1' });
+  assert.match((await call({ op: 'team', token: tozaiTokens[2], team: 'E1' })).error, /completa/);
+  assert.ok((await call({ op: 'team', token: tozaiTokens[2], team: 'N' })).error === undefined);
+  let view = await call({ op: 'poll', token: tozaiTokens[0] });
+  assert.equal(view.queue[0].team, 'E1');
+  assert.equal(view.queue[0].relief, true, 'P0 came into the pair after P1');
+  assert.equal(view.queue[1].relief, false);
+  assert.equal(view.queue[2].team, null, 'not a pair: no pair');
+  for (let i = 2; i < 8; i++) await call({ op: 'team', token: tozaiTokens[i], team: ['E2', 'W1', 'W2'][(i >> 1) - 1] });
+  for (let i = 0; i < 8; i++) await call({ op: 'ready', token: tozaiTokens[i], ready: true });
+  // the host picks the relief: 6 by default; changing it takes "ready" away
+  assert.equal(view.relayEvery, 6);
+  assert.ok((await call({ op: 'relay', token: tozaiTokens[1], relay: 10 })).error, 'only the host');
+  assert.ok((await call({ op: 'relay', token: tozaiTokens[0], relay: 7 })).error, 'only the options');
+  view = await call({ op: 'relay', token: tozaiTokens[0], relay: 10 });
+  assert.equal(view.relayEvery, 10);
+  assert.ok(view.queue.every((q) => !q.ready));
+  assert.match((await call({ op: 'start', token: tozaiTokens[0] })).error, /listos/);
+  for (let i = 0; i < 8; i++) await call({ op: 'ready', token: tozaiTokens[i], ready: true });
+  assert.ok((await call({ op: 'start', token: tozaiTokens[1] })).error, 'only the host starts');
+  const { game } = await call({ op: 'start', token: tozaiTokens[0] });
+  assert.equal(game.relay.every, 10);
+  // each side takes two seats side by side
+  const sides = game.players.map((p) => p.team);
+  assert.equal(sides[0], sides[1]);
+  assert.equal(sides[2], sides[3]);
+  assert.notEqual(sides[0], sides[2]);
+  assert.deepEqual([...new Set(sides)].sort(), ['E', 'W']);
+  // P1 plays first in E1, P0 waits; the others, the even ones
+  const seats = await tozaiSeats(call);
+  const names = seats.map((s) => [tozaiTokens.indexOf(s.active), tozaiTokens.indexOf(s.bench)]);
+  assert.deepEqual(names.map(([a, b]) => `${a}-${b}`).sort(), ['1-0', '2-3', '4-5', '6-7']);
+  const e1 = game.relay.seats.find((s) => s.pair === 'E1');
+  assert.equal(e1.pairName, 'P1 y P0');
+  assert.equal(e1.left, 10);
+});
+
+test('Tōzai relief: every 6 discards of a seat its players swap, and the count goes on from hand to hand', async () => {
+  globalThis.__mjStore = new Map();
+  const store = createStore({});
+  const now = 81_000_000;
+  const call = await startTozai(store, 'tz2', now);
+  let seats = await tozaiSeats(call);
+  const discards = [0, 0, 0, 0];
+  let hands = 0;
+  let lastKey = null;
+  let swaps = 0;
+  for (let steps = 0; hands < 2 || discards.reduce((a, b) => a + b) < 90; steps++) {
+    assert.ok(steps < 2000, 'terminates');
+    const done = await tozaiStep(call, seats);
+    assert.ok(done, 'somebody always has a decision');
+    const v = (await call({ op: 'poll', token: seats[0].active })).game;
+    const key = `${v.round}-${v.kyokuNum}-${v.honba}`;
+    if (key !== lastKey && v.phase === 'turn') {
+      hands++;
+      lastKey = key;
+      // a new hand does not start the count again
+      if (hands === 2) {
+        assert.ok(v.relay.seats.some((s) => s.left !== 6), 'the count was not reset');
+      }
+    }
+    if (!done.discard) continue;
+    discards[done.seat]++;
+    const before = seats[done.seat];
+    const after = (await tozaiSeats(call))[done.seat];
+    if (discards[done.seat] % 6 === 0) {
+      // the relief takes the seat right after the sixth discard
+      assert.equal(after.active, before.bench);
+      assert.equal(after.bench, before.active);
+      assert.equal(v.relay.last.seat, done.seat);
+      swaps++;
+    } else {
+      assert.deepEqual(after, before);
+    }
+    seats = await tozaiSeats(call);
+    for (let i = 0; i < 4; i++) assert.equal(v.relay.seats[i].left, 6 - (discards[i] % 6));
+  }
+  assert.ok(swaps >= 12);
+  assert.ok(hands >= 2);
+});
+
+test('Tōzai bench: sees only the pair\'s hand, cannot act, and asks the one playing for a tile', async () => {
+  globalThis.__mjStore = new Map();
+  const store = createStore({});
+  const now = 82_000_000;
+  const call = await startTozai(store, 'tz3', now);
+  const seats = await tozaiSeats(call);
+  for (const [i, s] of seats.entries()) {
+    const active = await call({ op: 'poll', token: s.active });
+    const bench = await call({ op: 'poll', token: s.bench });
+    const b = bench.game;
+    assert.equal(b.seat, i);
+    assert.equal(b.bench, true);
+    assert.equal(active.game.bench, false);
+    // the pair's hand, live, as the one playing it sees it
+    assert.deepEqual(b.hand, active.game.hand);
+    assert.equal(b.drawn, active.game.drawn);
+    assert.deepEqual(b.partner.hand, b.hand);
+    assert.equal(b.partner.bench, true);
+    // no decisions, no clock, and never a rival's hand
+    assert.equal(b.options, null);
+    assert.equal(b.clock, null);
+    assert.equal(JSON.stringify(bench).includes('"hands"'), false);
+    assert.ok(b.players.every((p) => !('hand' in p)));
+    assert.equal(b.players[i].name, active.game.players[i].name, 'the seat shows who plays it');
+    if (active.game.options) {
+      const r = await call({ op: 'act', token: s.bench, action: { type: 'discard', tile: active.game.options.discard[0] } });
+      assert.match(r.error, /relevo/);
+    }
+  }
+  // the bench asks: only the one playing the seat sees it; the one playing cannot ask
+  const s0 = seats[0];
+  const wanted = (await call({ op: 'poll', token: s0.bench })).game.partner.hand[0];
+  assert.ok((await call({ op: 'request', token: s0.active, tile: wanted })).error);
+  const asked = await call({ op: 'request', token: s0.bench, tile: wanted, noRiichi: true });
+  assert.equal(asked.game.partner.myRequest, wanted);
+  assert.equal(asked.game.partner.myNoRiichi, true);
+  const playing = (await call({ op: 'poll', token: s0.active })).game;
+  assert.equal(playing.partnerRequest, wanted);
+  assert.equal(playing.partnerNoRiichi, true);
+  for (const s of seats.slice(1)) {
+    const v = (await call({ op: 'poll', token: s.active })).game;
+    assert.equal(v.partnerRequest, null, 'nobody else sees it');
+    assert.equal(v.partnerNoRiichi, false);
+  }
+});
+
+test('Tōzai relief with riichi declared: the one who comes in keeps the riichi and plays it out', async () => {
+  const { Game } = await import('../server/engine/game.js');
+  const { parseIds } = await import('../public/js/shared/tiles.js');
+  globalThis.__mjStore = new Map();
+  const store = createStore({});
+  const now = 83_000_000;
+  const call = await startTozai(store, 'tz4', now);
+  // a dealt hand where the dealer (seat 0) is tenpai and draws a west wind,
+  // with the seat one discard away from its relief
+  const g = Game.create(['A', 'B', 'C', 'D']);
+  const used = new Set();
+  const k = g.s.k;
+  k.hands = ['123m456p789s1122z', '456m123p123s4567z', '789m789p456s4567z', '111m999p999s4567z'].map((h) => parseIds(h, used));
+  const first = parseIds('3z', used);
+  const rest = Array.from({ length: 136 }, (_, i) => i).filter((i) => !used.has(i));
+  k.dead = rest.splice(rest.length - 14, 14);
+  k.wall = [...first, ...rest];
+  k.drawn = null;
+  g.draw(0);
+  const key = 'mj:room:tz4';
+  const room = JSON.parse(globalThis.__mjStore.get(key).v);
+  room.game = g.s;
+  room.relay.counts[0] = 5;
+  room.relay.seen = 0;
+  globalThis.__mjStore.get(key).v = JSON.stringify(room);
+  let seats = await tozaiSeats(call);
+  const { active, bench } = seats[0];
+  const v0 = (await call({ op: 'poll', token: active })).game;
+  const west = v0.drawn;
+  assert.ok(v0.options.riichi.includes(west));
+  await call({ op: 'act', token: active, action: { type: 'riichi', tile: west } });
+  seats = await tozaiSeats(call);
+  assert.equal(seats[0].active, bench, 'the riichi discard was the sixth: the relief comes in');
+  const incoming = await call({ op: 'poll', token: bench });
+  assert.equal(incoming.game.bench, false);
+  assert.equal(incoming.game.relay.last.seat, 0);
+  assert.equal(incoming.game.relay.seats[0].left, 6);
+  // the others play on until the seat's turn comes back
+  for (let i = 0; i < 20; i++) {
+    const v = (await call({ op: 'poll', token: bench })).game;
+    if (v.options && v.options.kind === 'turn') break;
+    assert.ok(await tozaiStep(call, seats));
+  }
+  const v = await call({ op: 'poll', token: bench });
+  assert.equal(v.game.players[0].riichi, true, 'the riichi stays with the seat');
+  assert.equal(v.game.options.kind, 'turn');
+  assert.equal(v.game.clock.auto, true, 'in riichi, the tsumogiri is automatic');
+  assert.equal(v.game.options.riichi.length, 0);
+});
+
+test('Tōzai practice: the player starts, Bot 1 is the relief, and the bots fill the other pairs', async () => {
+  globalThis.__mjStore = new Map();
+  const store = createStore({});
+  let now = 84_000_000;
+  const call = async (body) => (await handle({ room: 'bots-z-test', ...body }, store, now)).body;
+  const r = await call({ op: 'join', token: tokens[0], name: 'Yo', hb: true, mode: 'tozai', relay: 3, blood: 'washizu', cheats: 'garito' });
+  assert.equal(r.status, 'playing');
+  const v = r.game;
+  assert.equal(v.bench, false);
+  assert.equal(v.relay.every, 3);
+  assert.equal(v.blood, null, 'no blood duel in Tōzai');
+  assert.equal(v.cheats, null, 'no tricks in Tōzai');
+  const mine = v.relay.seats[v.seat];
+  assert.equal(mine.bench, 'Bot 1');
+  assert.equal(mine.benchBot, true);
+  assert.equal(mine.pairName, 'Yo y Bot 1');
+  const bots = v.relay.seats.flatMap((s, i) => (i === v.seat ? [] : [v.players[i].name, s.bench]));
+  assert.deepEqual(bots.sort(), ['Bot 2', 'Bot 3', 'Bot 4', 'Bot 5', 'Bot 6', 'Bot 7']);
+  // the game runs with bots coming in and out: after my third discard Bot 1
+  // plays my seat, and I watch from the bench
+  let swapped = false;
+  for (let i = 0; i < 400 && !swapped; i++) {
+    now += 2000;
+    const w = (await call({ op: 'poll', token: tokens[0] })).game;
+    if (w.bench) swapped = true;
+  }
+  assert.ok(swapped, 'Bot 1 comes in');
+  const w = (await call({ op: 'poll', token: tokens[0] })).game;
+  assert.equal(w.players[w.seat].name, 'Bot 1');
+  assert.equal(w.relay.seats[w.seat].bench, 'Yo');
+  // and the bot gives the seat back three discards later
+  let back = false;
+  for (let i = 0; i < 400 && !back; i++) {
+    now += 2000;
+    back = (await call({ op: 'poll', token: tokens[0] })).game.bench === false;
+  }
+  assert.ok(back, 'I come back in');
+});
+
+test('Tōzai fill and abandon: bots take the free places; leaving from the bench keeps the game', async () => {
+  globalThis.__mjStore = new Map();
+  const store = createStore({});
+  const now = 85_000_000;
+  const call = async (body) => (await handle({ room: 'tz6', ...body }, store, now)).body;
+  await call({ op: 'join', token: tozaiTokens[0], name: 'P0', hb: true, mode: 'tozai' });
+  await call({ op: 'join', token: tozaiTokens[1], name: 'P1', hb: true, mode: 'tozai' });
+  await call({ op: 'team', token: tozaiTokens[1], team: 'W2' });
+  const r = await call({ op: 'fill', token: tozaiTokens[0] });
+  assert.equal(r.status, 'playing');
+  const seats = r.game.relay.seats;
+  // each human plays a pair of their own, a bot as relief
+  const p0 = r.game.seat;
+  assert.equal(r.game.players[p0].name, 'P0');
+  assert.equal(seats[p0].benchBot, true);
+  const p1 = seats.findIndex((s) => s.pair === 'W2');
+  assert.equal(r.game.players[p1].name, 'P1');
+  assert.equal(r.game.players.filter((p) => p.bot).length, 2);
+  // abandoning keeps the seat on autopilot while a human is left
+  const a = await call({ op: 'abandon', token: tozaiTokens[0] });
+  assert.equal(a.abandoned, true);
+  assert.equal((await call({ op: 'poll', token: tozaiTokens[1] })).status, 'playing');
+  // and back
+  const back = await call({ op: 'join', token: tozaiTokens[0], name: 'P0', mode: 'tozai' });
+  assert.equal(back.game.seat, p0);
+  await call({ op: 'abandon', token: tozaiTokens[0] });
+  const last = await call({ op: 'abandon', token: tozaiTokens[1] });
+  assert.equal(last.status, 'lobby', 'the last human frees the room');
+});
