@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Reportes · Salón Mahjong</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat+Brush&family=Kaushan+Script&family=Shippori+Mincho+B1:wght@500;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    html:has(body.reports) { background: var(--wall-olive-dark); }
+    body.reports { overflow: auto; min-height: 100%; background: var(--wall-olive-dark); background-image: var(--stains), linear-gradient(180deg, var(--wall-olive-dark), var(--wall-olive) 40%, var(--wall-olive-dark)); background-attachment: fixed; }
+    .rp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 18px 24px 8px; }
+    .rp-head h1 { margin: 0; font-family: var(--f-title); font-weight: 400; font-size: 34px; color: var(--lobby-title); text-shadow: var(--glow-dark); }
+    .rp-head h1 .jp { font-size: 16px; letter-spacing: 4px; margin-left: 8px; opacity: .8; }
+    .rp-head .sign { width: 46px; aspect-ratio: 100 / 92; background: url(img/report-sign.svg) center / contain no-repeat; rotate: -5deg; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .6)); }
+    .rp-key { display: flex; gap: 10px; align-items: center; margin-left: auto; }
+    .rp-key input { width: 220px; padding: 8px 10px; font: 15px var(--f-body); color: var(--ink); background: var(--paper-sheet); border: 0; border-radius: 1px; box-shadow: var(--shadow-paper); }
+    .rp-msg { margin: 0 24px; min-height: 1.3em; color: var(--cream); text-shadow: var(--glow-dark); }
+    .rp-main { display: grid; grid-template-columns: minmax(260px, 360px) 1fr; gap: 22px; padding: 10px 24px 40px; align-items: start; }
+    .rp-list { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+    .rp-card { position: relative; display: block; width: 100%; padding: 10px 14px 10px; text-align: left; color: var(--ink); background: var(--paper-age), var(--paper-grain), var(--paper-sheet); border: 0; border-radius: 2px; box-shadow: var(--shadow-paper); transform: rotate(-.4deg); }
+    .rp-card:nth-child(even) { transform: rotate(.5deg); }
+    .rp-card[aria-current="true"] { box-shadow: var(--shadow-seal); }
+    .rp-card .when { font-size: 12px; color: var(--ink-soft); }
+    .rp-card .who { font-family: var(--f-title); font-size: 18px; }
+    .rp-card .who small { font-family: var(--f-body); font-size: 12px; color: var(--ink-soft); margin-left: 6px; }
+    .rp-card p { margin: 4px 0 0; font-size: 14px; line-height: 1.35; }
+    .rp-card .cam { position: absolute; top: 8px; right: 10px; font-size: 12px; color: var(--red-ink); }
+    .rp-detail { padding: 22px 26px; color: var(--ink); min-height: 200px; }
+    .rp-detail h2 { margin-top: 0; }
+    .rp-detail .obs { font-size: 17px; line-height: 1.45; white-space: pre-wrap; margin: 0 0 14px; padding: 10px 12px; background: rgba(255, 250, 234, .5); border-left: 4px solid var(--red); }
+    .rp-detail dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 0 0 14px; font-size: 14px; }
+    .rp-detail dt { color: var(--ink-soft); }
+    .rp-detail dd { margin: 0; word-break: break-word; }
+    .rp-detail .shot { display: block; max-width: 100%; margin: 0 0 14px; border: 6px solid #f3ecd8; box-shadow: 0 4px 10px rgba(0, 0, 0, .45); }
+    .rp-detail h3 { margin: 16px 0 6px; font-family: var(--f-title); font-weight: 400; font-size: 20px; }
+    .rp-detail ol, .rp-detail ul { margin: 0; padding-left: 22px; font-size: 14px; line-height: 1.4; }
+    .rp-detail pre { max-height: 420px; overflow: auto; margin: 6px 0 0; padding: 10px; font-size: 12px; background: rgba(255, 250, 234, .55); white-space: pre-wrap; word-break: break-word; }
+    .rp-detail details { margin-top: 8px; }
+    .rp-detail summary { cursor: pointer; font-weight: 700; }
+    .rp-tools { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 14px; }
+    .rp-tools .paper { padding: 6px 14px; font-size: 15px; }
+    .rp-empty { color: var(--cream); text-shadow: var(--glow-dark); }
+    @media (max-width: 760px) { .rp-main { grid-template-columns: 1fr; } .rp-key { margin-left: 0; } }
+  </style>
+</head>
+<body class="reports">
+  <header class="rp-head">
+    <span class="sign" aria-hidden="true"></span>
+    <h1>Reportes <span class="jp">報告</span></h1>
+    <form class="rp-key" id="rp-key-form">
+      <input id="rp-key" type="password" autocomplete="current-password" placeholder="Clave (REPORTS_KEY)" aria-label="Clave de los reportes">
+      <button class="paper seal" type="submit">Ver reportes</button>
+    </form>
+  </header>
+  <p class="rp-msg" id="rp-msg" role="status"></p>
+  <main class="rp-main">
+    <ul class="rp-list" id="rp-list"></ul>
+    <section class="rp-detail sheet crumpled hidden" id="rp-detail" aria-live="polite"></section>
+  </main>
+  <script type="module" src="js/reports-admin.js"></script>
+</body>
+</html>

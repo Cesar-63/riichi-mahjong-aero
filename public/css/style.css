@@ -224,7 +224,7 @@ button:disabled { opacity: .5; cursor: not-allowed; filter: grayscale(.4); }
   mix-blend-mode: multiply;
   opacity: .5;
 }
-.tack, #menu-panel::before, #rules-dialog::before, #settings-dialog::before {
+.tack, #menu-panel::before, #rules-dialog::before, #settings-dialog::before, #report-dialog::before {
   position: absolute;
   z-index: 2;
   top: 6px;
@@ -234,7 +234,7 @@ button:disabled { opacity: .5; cursor: not-allowed; filter: grayscale(.4); }
   translate: -50% 0;
   background: url(../img/tack.svg) center / contain no-repeat;
 }
-#menu-panel::before, #rules-dialog::before, #settings-dialog::before { content: ""; }
+#menu-panel::before, #rules-dialog::before, #settings-dialog::before, #report-dialog::before { content: ""; }
 .thumb { position: absolute; width: 30px; height: 38px; background: url(../img/thumb.svg) center / contain no-repeat; mix-blend-mode: multiply; }
 
 /* a sheet of paper lying on something (rules, menu) */
@@ -2250,4 +2250,98 @@ body:has(#modal.coin) #hud3d :is(.bottom-left, .actions, .ask, .autobar) { visib
   .trick .es { font-size: 13px; }
   .trick .jp, .tray-note { display: none; }
   .oruga .tile { --w: 24px; }
+}
+
+/* ------------------------------------------------------------ reports (#121) */
+/* A tin warning sign hung from a nail (img/report-sign.svg), on every
+   screen: bottom right in the menus, over the hand's right end in a game,
+   under the exit in town. It swings when touched. */
+#report-btn {
+  position: fixed;
+  right: 14px;
+  bottom: 14px;
+  z-index: 25; /* above the result sheets and the menu */
+  width: max(40px, calc(50 * var(--px)));
+  aspect-ratio: 100 / 92;
+  padding: 0;
+  border: 0;
+  background: url(../img/report-sign.svg) center / contain no-repeat;
+  filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .65));
+  transform-origin: 50% 14%;
+  rotate: -5deg;
+  cursor: pointer;
+  opacity: .92;
+  transition: opacity .15s;
+}
+#report-btn:hover, #report-btn:focus-visible { opacity: 1; animation: sign-swing 1.2s ease-out; }
+#report-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
+@keyframes sign-swing {
+  0% { rotate: -5deg; }
+  20% { rotate: 9deg; }
+  42% { rotate: -11deg; }
+  62% { rotate: 4deg; }
+  80% { rotate: -6deg; }
+  100% { rotate: -5deg; }
+}
+@media (prefers-reduced-motion: reduce) { #report-btn:hover, #report-btn:focus-visible { animation: none; } }
+body:has(#game:not(.hidden)) #report-btn { right: max(10px, calc(16 * var(--px))); bottom: calc(var(--hand3d-h, 110px) + 26px); }
+body:has(#hud3d.cinema) #report-btn { opacity: .45; }
+body:has(#city:not(.hidden) .city-hud:not(.hidden)) #report-btn { top: 64px; bottom: auto; }
+
+#report-dialog {
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  padding: 22px 26px 18px;
+  --ring-x: 70%;
+  --ring-y: 95%;
+  transform: rotate(-.4deg);
+}
+#report-dialog::backdrop { background: radial-gradient(ellipse 70% 80% at 50% 35%, rgba(8, 7, 6, .45), rgba(8, 7, 6, .85)); }
+#report-dialog h2 { color: var(--red-ink); }
+#report-dialog .report-where { margin: -4px 0 10px; font-size: 13px; color: var(--ink-soft); }
+.report-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; font-family: var(--f-title); font-size: 18px; color: var(--ink); }
+.report-field small { font-family: var(--f-body); font-size: 12px; color: var(--ink-soft); }
+.report-field :is(textarea, input) {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  font: 15px/1.4 var(--f-body);
+  color: var(--ink);
+  background: rgba(255, 250, 234, .55);
+  border: 0;
+  border-bottom: 2px solid var(--ink-soft);
+  border-radius: 1px;
+  resize: vertical;
+}
+.report-field :is(textarea, input):focus { outline: none; border-bottom-color: var(--red); background: rgba(255, 250, 234, .8); }
+.report-field input:disabled { opacity: .5; }
+.report-who { display: flex; align-items: flex-end; gap: 16px; }
+.report-who .report-field { flex: 1; margin-bottom: 0; }
+.report-who .check { padding-bottom: 8px; font-size: 15px; color: var(--ink); }
+#report-shot { display: flex; gap: 12px; align-items: flex-start; margin: 14px 0 8px; }
+/* the screenshot, taped to the sheet like a photo */
+#report-shot img {
+  flex: none;
+  width: 44%;
+  max-height: 170px;
+  object-fit: contain;
+  border: 4px solid #f3ecd8;
+  box-shadow: 0 3px 6px rgba(0, 0, 0, .45);
+  transform: rotate(-1.5deg);
+  background: var(--sheet-dark);
+}
+#report-shot.empty img { display: none; }
+#report-shot figcaption { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; font-size: 14px; color: var(--ink); }
+#report-shot figcaption small { font-size: 12px; color: var(--ink-soft); }
+#report-shot .paper { padding: 5px 12px; font-size: 15px; }
+.report-what { font-size: 13px; color: var(--ink-soft); }
+.report-what summary { cursor: pointer; color: var(--ink); }
+.report-what p { margin: 6px 0 0; }
+#report-dialog .note { margin: 8px 0 0; font-size: 13px; color: var(--ink-soft); }
+#report-status { min-height: 1.2em; margin: 6px 0 0; font-size: 14px; color: var(--red-ink); }
+.report-actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 8px; }
+@media (max-width: 520px) {
+  #report-shot { flex-direction: column; }
+  #report-shot img { width: 100%; }
+  .report-who { flex-direction: column; align-items: stretch; gap: 6px; }
 }

@@ -396,6 +396,14 @@ try {
   const more = await fetch('lab/exhibicion.json');
   if (more.ok) scenes.push(...(await more.json()).scenes);
 } catch { /* not made: only the lab's own scenes */ }
+// a player's report (reportes.html, #121): the last views they got, first
+try {
+  const report = new URLSearchParams(location.search).has('reporte') && JSON.parse(localStorage.getItem('lab.reportScene'));
+  if (report && report.steps && report.steps.length) {
+    scenes.unshift(report);
+    store.set('lab.scene', report.id);
+  }
+} catch { /* no report to replay */ }
 $('#lab-scene').innerHTML = scenes.map((s) => `<option value="${s.id}">${s.name}</option>`).join('');
 // Video capture (lab.html?captura, driven by scripts/lab-capture.mjs): the
 // stage alone, and a scene played from its start with the clock paused, so

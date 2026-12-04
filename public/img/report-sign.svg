@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 92">
+  <!-- A tin warning sign, red enamel painted by hand: the paint has chipped
+       off the edges and here and there (rusty iron shows through), a thin
+       cream line inside and a cream "!" with a brush's uneven stroke. -->
+  <defs>
+    <linearGradient id="enamel" x1=".25" y1="0" x2=".7" y2="1">
+      <stop offset="0" stop-color="#d23a2c"/>
+      <stop offset=".55" stop-color="#b3261e"/>
+      <stop offset="1" stop-color="#7a1712"/>
+    </linearGradient>
+    <linearGradient id="iron" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6b4528"/>
+      <stop offset=".5" stop-color="#3f2817"/>
+      <stop offset="1" stop-color="#24160c"/>
+    </linearGradient>
+    <radialGradient id="gloss" cx=".36" cy=".3" r=".55">
+      <stop offset="0" stop-color="#fff4dc" stop-opacity=".3"/>
+      <stop offset="1" stop-color="#fff4dc" stop-opacity="0"/>
+    </radialGradient>
+    <!-- chipped paint: holes where the noise is high, more of them near the rim -->
+    <filter id="chips" x="0" y="0" width="1" height="1">
+      <feTurbulence type="fractalNoise" baseFrequency=".11" numOctaves="3" seed="4" result="n"/>
+      <feColorMatrix in="n" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -22 6.7" result="holes"/>
+      <feComposite in="SourceGraphic" in2="holes" operator="in"/>
+    </filter>
+    <!-- mottled enamel, darker in blotches -->
+    <filter id="mottle" x="0" y="0" width="1" height="1">
+      <feTurbulence type="fractalNoise" baseFrequency=".35" numOctaves="2" seed="11"/>
+      <feColorMatrix values="0 0 0 0 .2  0 0 0 0 .04  0 0 0 0 .02  0 0 0 1.4 -.55"/>
+      <feComposite in2="SourceGraphic" operator="in"/>
+    </filter>
+    <!-- a brush that skipped: the stroke is pitted -->
+    <filter id="brush" x="-10%" y="-10%" width="120%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="2" result="n"/>
+      <feColorMatrix in="n" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -3 3.0" result="m"/>
+      <feComposite in="SourceGraphic" in2="m" operator="in" result="p"/>
+      <feTurbulence type="fractalNoise" baseFrequency=".06" numOctaves="1" seed="7" result="w"/>
+      <feDisplacementMap in="p" in2="w" scale="2.2"/>
+    </filter>
+    <clipPath id="face"><path d="M50 10 L91 82 L9 82 Z" stroke-linejoin="round"/></clipPath>
+  </defs>
+
+  <!-- the iron plate, its rim rusted bare -->
+  <path d="M50 5 L96 86 L4 86 Z" fill="url(#iron)" stroke="url(#iron)" stroke-width="7" stroke-linejoin="round"/>
+  <!-- the red enamel -->
+  <g>
+    <path d="M50 10 L91 82 L9 82 Z" fill="url(#enamel)" stroke="url(#enamel)" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M50 10 L91 82 L9 82 Z" fill="#000" stroke="#000" stroke-width="6" stroke-linejoin="round" filter="url(#mottle)" opacity=".5"/>
+  </g>
+  <!-- where the enamel chipped off -->
+  <g filter="url(#chips)">
+    <path d="M50 5 L96 86 L4 86 Z" fill="#4a2f1a" stroke="#4a2f1a" stroke-width="7" stroke-linejoin="round" opacity=".95"/>
+  </g>
+  <!-- the cream line, painted by hand -->
+  <path d="M50 20.5 L82.5 77 L17.5 77.4 Z" fill="none" stroke="#efe2c4" stroke-width="2.6" stroke-linejoin="round" filter="url(#brush)" opacity=".92"/>
+  <!-- the sign: ! -->
+  <g fill="#f3e8cc" filter="url(#brush)">
+    <path d="M44.4 33.2 Q50 30.6 55.9 33.3 L52.8 59.6 Q50 61.3 47.3 59.5 Z"/>
+    <ellipse cx="50.2" cy="67.6" rx="4.9" ry="4.6"/>
+  </g>
+  <!-- the gloss of the enamel under the lamp, and a scratch -->
+  <path d="M50 10 L91 82 L9 82 Z" fill="url(#gloss)" clip-path="url(#face)"/>
+  <path d="M63 48 L71 61" stroke="#f6d2b0" stroke-opacity=".45" stroke-width=".8" stroke-linecap="round"/>
+  <!-- the nail it hangs from -->
+  <circle cx="50" cy="13.5" r="2.6" fill="#2a1d0a"/>
+  <circle cx="49.3" cy="12.8" r="1.1" fill="#c9a46a" opacity=".8"/>
+</svg>

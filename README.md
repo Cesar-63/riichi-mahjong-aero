@@ -129,6 +129,66 @@ servidor. Es una prueba de concepto comunitaria y sin fines de lucro.
    la primera ficha de la siguiente); los tres juntos juegan como en riichi.
 5. Si recargas la página o se corta la conexión, vuelves a tu asiento (la
    sesión se guarda en el navegador).
+6. **Reportar un problema:** el triángulo rojo con un signo de exclamación
+   (abajo a la derecha; en partida, sobre el extremo derecho de tu mano; en
+   la ciudad, bajo *Salir al menú*) abre una hoja para contar qué pasó. Ver
+   [Reportes](#reportes).
+
+## Reportes
+
+El letrero de advertencia, una chapa esmaltada roja colgada de un clavo
+(`public/img/report-sign.svg`), está en todas las pantallas: menú, sala de
+espera, partida, resultado y ciudad. Al tocarlo se toma un pantallazo y se
+abre la hoja **Reportar un problema · 報告**:
+
+- **¿Qué pasó?** (obligatorio, hasta 2000 caracteres).
+- **Tu nick** (opcional): viene con el nombre del menú; **Enviar anónimo**
+  lo quita.
+- **El pantallazo**, con la casilla **Adjuntar el pantallazo** para no
+  mandarlo. La partida sigue mientras escribes.
+
+Además del texto, el reporte guarda el estado del juego:
+
+- **Lo que ve el jugador:** la última vista que le mandó el servidor (su
+  mano, la mesa, los puntos), las últimas 8 vistas (para repetirlas), las
+  últimas 40 jugadas en palabras, la pantalla en que estaba y el texto del
+  HUD, las opciones del menú y la configuración, los errores de la consola
+  y el navegador, el tamaño de la pantalla y la hora local. Nunca la clave
+  del asiento (`mj.token`).
+- **Lo que tiene el servidor:** si el jugador está en una sala, el servidor
+  agrega su copia completa de la sala (manos de todos, muro, relojes), con
+  los tokens reemplazados (`reportante`, `oculto`; los bots quedan como
+  `bot-1`…).
+
+**El pantallazo.** Qué se puede capturar desde el navegador:
+
+| | Qué sale | Cuándo |
+| --- | --- | --- |
+| **Automático** (al tocar el letrero) | La mesa 3D (o la ciudad) tal como estaba, con tu mano. El HTML de encima (placas de los rivales, papel de la ronda, botones, hojas de resultado) **no sale**: se escribe en una franja abajo (sala, mano, depósitos, fichas que quedan, fase y los puntos de cada uno). | Siempre que haya mesa o ciudad en pantalla, en cualquier navegador y en el teléfono. En el menú y la sala de espera no hay nada 3D: no hay pantallazo automático. |
+| **Captura exacta de la pestaña** (botón de la hoja) | La pestaña entera, tal como se ve, HTML incluido. | En computadoras: el navegador pide permiso para compartir la pantalla y se toma una sola imagen (Chrome y Edge ofrecen esta pestaña; Firefox y Safari piden elegirla). En teléfonos no existe. |
+
+La imagen se manda en JPEG, de hasta 1280 px de ancho y unos 1,5 MB.
+Una copia exacta del HTML sin pedir permiso necesitaría una biblioteca que
+redibuje la página (tipo html2canvas): pesa, falla con las fuentes y el 3D, y
+no se usa.
+
+**Dónde quedan.** En el mismo Redis de las salas: hasta los **200 más
+nuevos** (al llegar otro se borra el más viejo), por **90 días**. Cada
+navegador puede mandar uno cada 20 segundos.
+
+**Leerlos:** `/reportes.html`, con la clave de la variable `REPORTS_KEY`
+(ver [Desplegar en Vercel](#desplegar-en-vercel); sin esa variable nadie
+puede leerlos en producción, y en local, con `npm run dev`, no se pide
+clave). Lista los reportes (fecha, nick, pantalla, mano y el comienzo del
+texto) y muestra cada uno con su pantallazo, las últimas jugadas, los
+errores, el texto del HUD y el estado completo, con estos botones:
+
+- **Ver en el laboratorio:** abre `/lab.html?reporte` con las últimas vistas
+  que recibió el jugador como una escena más, para mirar en la mesa 3D lo
+  que pasó (con la cámara libre).
+- **Copiar como issue:** un texto en Markdown listo para un issue de GitHub
+  (qué pasó, dónde, las últimas jugadas y los errores).
+- **Descargar JSON** y **Borrar**.
 
 ## Ciudad
 
@@ -930,6 +990,11 @@ Variables opcionales: `TURN_SECONDS` (5), `BANK_SECONDS` (10),
 `CINEMA_SECONDS` (5, pausa de todos los relojes tras un riichi con cinemática, el de quien va último o cualquiera en la última mano; 0 la quita),
 `BLOOD_CINEMA_SECONDS` (7, tiempo extra de la hoja de resultado cuando un pago le quita sangre a un jugador, para su cinemática; 0 lo quita).
 
+Para leer los [reportes](#reportes) de los jugadores en `/reportes.html`,
+define `REPORTS_KEY` (una clave larga cualquiera) en *Settings → Environment
+Variables* y vuelve a desplegar. Sin ella los reportes se guardan igual, pero
+nadie los puede leer.
+
 ### Costo aproximado
 
 Los clientes consultan el servidor cada ~0,7 s. Una partida tonpuusen completa
@@ -1039,6 +1104,8 @@ imágenes, las fichas se dibujan con CSS.
 
 ```
 api/game.js              Función de Vercel (POST /api/game)
+api/report.js            Función de Vercel (POST /api/report): reportes de los jugadores
+server/reports.js        Reportes: guardar (con la sala del servidor, sin tokens), listar, leer y borrar
 server/handler.js        Salas, cola, temporizadores, vistas por jugador
 server/store.js          Upstash Redis (REST) o memoria
 server/engine/game.js    Máquina de estados de la partida (reglas)
@@ -1060,6 +1127,8 @@ public/js/shared/        Modelo de fichas, lista de personajes, niveles de la ra
 public/js/blood-ui.js    Duelo de sangre en pantalla: opción, medidor, moneda, efectos
 public/js/cheats-ui.js   Modo garito en pantalla: opción, bandeja de mañas, acusación, selector de la oruga
 public/js/three3d/       Mesa 3D (three.js); tuning.js: velocidades, tiempos y luz; climate.js: climas de la racha; hallucinate.js: alucinaciones del duelo de sangre; bloodmachine.js: sus máquinas de sangre; gestures.js: gestos de las mañas del garito; payments.js: pago con palitos (física); sticks.js: palitos del cajón y quién le paga a quién
+public/js/report.js      El letrero de reportes: pantallazo, estado del cliente, errores y la hoja
+public/reportes.html     Lectura de los reportes (js/reports-admin.js), con REPORTS_KEY
 public/lab.html          Laboratorio de animaciones (js/lab.js, lab/scenarios.json)
 scripts/lab-scenarios.mjs  Arma las escenas del laboratorio
 scripts/lab-capture.mjs  Graba escenas del laboratorio en video (color, arcilla, profundidad)
