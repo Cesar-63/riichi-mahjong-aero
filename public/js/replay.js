@@ -308,7 +308,7 @@ async function openGame() {
   names = game.players.map((p) => p.name);
   const when = new Date(game.started).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' });
   $('#rp-title').textContent = game.practice ? 'Partida de práctica' : `Partida en «${game.room}»`;
-  $('#rp-sub').textContent = `${when} · ${game.mode === 'teams' ? 'Por equipos' : 'Clásico'} · ${game.hands.length} manos · ${game.final ? game.final.map((f) => `${f.rank}.º ${f.name} ${f.points > 0 ? '+' : ''}${f.points}`).join(', ') : ''}`;
+  $('#rp-sub').textContent = `${when} · ${{ teams: 'Por equipos', tozai: 'Tōzai' }[game.mode] || 'Clásico'} · ${game.hands.length} manos · ${game.final ? game.final.map((f) => `${f.rank}.º ${f.name} ${f.points > 0 ? '+' : ''}${f.points}`).join(', ') : ''}`;
   $('#rp-hand').innerHTML = game.hands.map((h) => `<option value="${h.n}">${esc(handName(h))}</option>`).join('');
   showSeats();
   await loadHand(0);

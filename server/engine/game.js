@@ -1049,6 +1049,13 @@ export class Game {
 
   // ---------------------------------------------------------------- tricks
 
+  // The discards (riichi ones included) made after event `id`, from hand to
+  // hand: Tōzai counts them to swap a seat's players (#74). The events kept
+  // are the last few, so it is asked after every action.
+  discardsAfter(id) {
+    return this.s.events.filter((e) => e.id > id && (e.type === 'discard' || e.type === 'riichi'));
+  }
+
   // discards made so far this hand (the clock of the accusation windows)
   discardTotal() {
     return this.k.discardCount.reduce((a, b) => a + b, 0);

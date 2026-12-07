@@ -16,8 +16,10 @@ export const SPECTATOR_DELAY = Number(env.SPECTATOR_DELAY_SECONDS ?? 120) * 1000
 // the replay of the finished game
 const END_MS = 15000;
 
+// (Tōzai: a seat is a pair, named as in the results; who played each move
+// is not in the record)
 const playersOf = (room) => room.seats.map((p) => ({
-  name: p.name,
+  name: p.pairName || p.name,
   bot: !!p.bot,
   level: p.level || 'normal',
   team: p.team || null,
@@ -44,7 +46,8 @@ async function handAt(room, store, cutoff) {
 export async function watchView(room, store, token, body, now, delay = SPECTATOR_DELAY) {
   const base = { now, room: room.code, status: room.status, mode: room.mode || 'classic' };
   if (room.status === 'lobby' || !room.seats) return { ...base, watch: { idle: true } };
-  const mine = room.seats.find((p) => p.token === token);
+  // (Tōzai: whoever waits on a bench plays at this table too)
+  const mine = room.seats.find((p) => p.token === token) || room.seats.map((p) => p.relief).find((r) => r && r.token === token);
   if (mine && !mine.abandoned && room.status === 'playing') {
     return { ...base, error: 'Estás jugando en esta mesa: mientras juegas no puedes verla con las manos abiertas ni con comentarios.', watch: { refused: true } };
   }

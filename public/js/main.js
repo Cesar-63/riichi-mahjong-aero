@@ -10,6 +10,9 @@ import {
 } from './blood-ui.js';
 import { CHEAT_OPTIONS, cheatButtons, trayHTML, orugaHTML, cheatNews } from './cheats-ui.js';
 import { initReports, noteView } from './report.js';
+import {
+  RELAY_OPTIONS, PAIR_NAME, SIDE_JP, relayButtons, relayTag, relayInfoHTML, benchNoteHTML, showRelayFlash,
+} from './relay-ui.js';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -62,10 +65,14 @@ store.set('mj.token', token);
 
 const state = {
   room: store.get('mj.room') || 'publica',
-  // lobby choice: 'classic', 'teams', 'practice' (against bots) or 'city'
-  // (the town, where a game against bots starts at a table)
-  mode: ['teams', 'practice', 'city'].includes(store.get('mj.mode')) ? store.get('mj.mode') : 'classic',
-  practiceMate: store.get('mj.practiceMate') === '1',
+  // lobby choice: 'classic', 'teams', 'tozai', 'practice' (against bots) or
+  // 'city' (the town, where a game against bots starts at a table)
+  mode: ['teams', 'tozai', 'practice', 'city'].includes(store.get('mj.mode')) ? store.get('mj.mode') : 'classic',
+  // Bot 1 in practice: a rival ('none'), the teammate ('teams') or the
+  // relief of my pair in Tōzai ('tozai'); '1' was the old "teams" checkbox
+  practiceMate: { 1: 'teams', teams: 'teams', tozai: 'tozai' }[store.get('mj.practiceMate')] || 'none',
+  // Tōzai: discards per turn at the seat, when opening a room or in practice
+  relay: RELAY_OPTIONS.includes(Number(store.get('mj.relay'))) ? Number(store.get('mj.relay')) : 6,
   // level of Bot 1-3, for practice and for filling a room: "n" normal, "h" hard
   botLevels: /^[nh]{3}$/.test(store.get('mj.botLevels') || '') ? store.get('mj.botLevels') : 'nnn',
   timing: TIMINGS[store.get('mj.timing')] ? store.get('mj.timing') : 'normal',
@@ -148,6 +155,11 @@ function apply(data) {
 }
 
 const TEAM_NAME = { N: 'Norte', S: 'Sur' };
+const MODE_LABEL = {
+  classic: ['Clásico', '個人戦', 'En la sala', '待合室', 'Los asientos se sortean al empezar'],
+  teams: ['Por equipos', '団体戦', 'Elige tu equipo', '組分け', 'Los compañeros se sientan uno al lado del otro'],
+  tozai: ['Tōzai', '東西戦', 'Elige tu pareja', '組分け', 'Cada bando se sienta junto; cada asiento lo comparte una pareja'],
+};
 
 // Waiting room: the host picks the time per action, the others see it.
 function showRoomTiming(data, host) {
@@ -167,6 +179,14 @@ function showRoomTiming(data, host) {
   setIfChanged($('#w-blood'), host
     ? `<span>Sangre:</span>${bloodButtons(bl)}`
     : `<span>Sangre: <b>${bloodLabel(bl)}</b></span>`);
+  // Tōzai plays without blood, and its host picks the relief
+  const tozai = data.mode === 'tozai';
+  $('#w-blood').classList.toggle('hidden', tozai);
+  $('#w-relay').classList.toggle('hidden', !tozai);
+  const every = data.relayEvery || 6;
+  setIfChanged($('#w-relay'), host
+    ? `<span>Relevo:</span>${relayButtons(every)}`
+    : `<span>Relevo: <b>cada ${every} descartes</b></span>`);
 }
 
 // What the table's interface keeps per game, cleared before the next one:
@@ -178,7 +198,7 @@ function resetGameUi() {
   if (table3d) table3d.then((t) => t.setBlood(0));
   // automatic play is per hand (sorting is a preference and stays); the
   // event ids start again, so the calls already made are caught up with
-  Object.assign(state.ui, { autoWin: false, noCalls: false, autoTsumogiri: false, autoHand: null, lastEvent: null });
+  Object.assign(state.ui, { autoWin: false, noCalls: false, autoTsumogiri: false, autoHand: null, lastEvent: null, relayN: null });
   showAutoButtons();
   clearCallouts($('#hud3d'));
 }
@@ -203,21 +223,25 @@ function showLobby(data) {
   }
   if (!inRoom) {
     const n = data.queue ? data.queue.length : 0;
-    q.textContent = n ? `${n}/4 en la sala «${data.room}»` : '';
+    q.textContent = n ? `${n}/${data.size || 4} en la sala «${data.room}»` : '';
     $('#queue-hint').classList.toggle('hidden', !n);
     return;
   }
   q.textContent = '';
   const players = data.queue;
   const me = players.find((p) => p.you);
-  const teams = data.mode === 'teams';
+  const tozai = data.mode === 'tozai';
+  const teams = data.mode === 'teams' || tozai;
+  const size = data.size || 4;
+  const [modeName, modeJp, title, titleJp, felt] = MODE_LABEL[data.mode] || MODE_LABEL.classic;
   $('#w-room').textContent = data.room;
-  $('#waiting .w-mode').textContent = teams ? 'Por equipos' : 'Clásico';
-  $('#waiting .w-jp').textContent = teams ? '団体戦' : '個人戦';
-  $('#w-title').textContent = teams ? 'Elige tu equipo' : 'En la sala';
-  $('#w-title-jp').textContent = teams ? '組分け' : '待合室';
-  $('#w-felt-note').textContent = teams ? 'Los compañeros se sientan uno al lado del otro' : 'Los asientos se sortean al empezar';
-  $('#waiting .teams').classList.toggle('hidden', !teams);
+  $('#waiting .w-mode').textContent = modeName;
+  $('#waiting .w-jp').textContent = modeJp;
+  $('#w-title').textContent = title;
+  $('#w-title-jp').textContent = titleJp;
+  $('#w-felt-note').textContent = felt;
+  $('#waiting .teams').classList.toggle('hidden', !teams || tozai);
+  $('#waiting .pairs').classList.toggle('hidden', !tozai);
   $('#ready').classList.toggle('hidden', !teams);
   // seats around the drawing of the table: Norte at the bottom and right,
   // Sur at the top and left (teammates sit side by side)
@@ -229,7 +253,19 @@ function showLobby(data) {
     const face = p.character && state.ui.characters ? `<img src="img/personajes/${characterId(p.character)}.png" alt="">` : '';
     return `${face}<span class="who">${team ? `<em class="tags"><b>${TEAM_NAME[team]}</b>${duel}</em>` : ''}<span>${escapeHTML(p.name)}${p.you ? ' <small>(tú)</small>' : ''}</span></span>${status}`;
   };
-  if (teams) {
+  if (tozai) {
+    // a pair in each seat: Este at the bottom and right, Oeste at the top
+    // and left; the one who plays first, then the relief
+    ['E1', 'E2', 'W1', 'W2'].forEach((pair, i) => {
+      const members = pairMembers(players, pair);
+      seats[i].className = `w-seat pair ${members.length ? `t${pair[0]}` : 'empty'}`;
+      const names = members.map((p) => `<span>${escapeHTML(p.name)}${p.you ? ' <small>(tú)</small>' : ''}${p.relief ? ' <small>relevo</small>' : ''}</span>`).join('');
+      const ready = members.length === 2 && members.every((p) => p.ready);
+      setIfChanged(seats[i], members.length
+        ? `<span class="who"><em class="tags"><b>${PAIR_NAME[pair].join(' · ')}</b></em>${names}</span>${ready ? '<i class="ok">listos</i>' : `<i>${members.length}/2</i>`}`
+        : `<span class="free">Pareja libre · ${PAIR_NAME[pair].join(' · ')}</span>`);
+    });
+  } else if (teams) {
     const n = players.filter((p) => p.team === 'N');
     const so = players.filter((p) => p.team === 'S');
     [[n[0], 'N'], [n[1], 'N'], [so[0], 'S'], [so[1], 'S']].forEach(([p, t], i) => {
@@ -249,13 +285,26 @@ function showLobby(data) {
   $('#w-char').classList.toggle('off', !state.ui.characters);
   showRoomTiming(data, !!(me && me.host));
   // the host can start right away, with bots in the empty seats
-  $('#fill').classList.toggle('hidden', !(me && me.host && players.length < 4));
+  $('#fill').classList.toggle('hidden', !(me && me.host && players.length < size));
   if (!teams) {
     $('#start').classList.add('hidden');
-    $('#unassigned').innerHTML = `En la sala (${players.length}/4): ${players.map((p) => escapeHTML(p.name) + (p.you ? ' (tú)' : '')).join(', ')}`;
+    $('#unassigned').innerHTML = `En la sala (${players.length}/${size}): ${players.map((p) => escapeHTML(p.name) + (p.you ? ' (tú)' : '')).join(', ')}`;
     $('#w-hint').textContent = me && me.host
       ? 'La partida empieza sola al llegar el cuarto jugador (los asientos se sortean), o puedes empezar ya con bots en los asientos libres.'
       : 'La partida empieza sola al llegar el cuarto jugador; los asientos se sortean.';
+    return;
+  }
+  if (tozai) {
+    showPairs(players, me);
+    const all = players.length === 8 && ['E1', 'E2', 'W1', 'W2'].every((x) => pairMembers(players, x).length === 2) && players.every((p) => p.ready);
+    $('#start').classList.toggle('hidden', !me.host);
+    $('#start').disabled = !all;
+    let hint;
+    if (!me.team) hint = 'Elige una pareja. El primero que entra a una pareja empieza jugando; el otro es su relevo.';
+    else if (players.length < 8) hint = `Esperando jugadores (${players.length}/8), o empieza ya con bots en los lugares libres.`;
+    else if (!all) hint = 'Esperando a que los ocho estén listos, dos por pareja.';
+    else hint = me.host ? '¡Todo listo! Pulsa Comenzar.' : 'Cuando los ocho estén listos, el anfitrión empieza la partida.';
+    $('#w-hint').textContent = hint;
     return;
   }
   const row = (p) => `<li class="${p.ready ? 'ready' : ''}">${escapeHTML(p.name)}${p.you ? ' <small>(tú)</small>' : ''}${p.host ? ' <span class="badge">anfitrión</span>' : ''}${p.duelist ? ' <span class="duel-tag" title="Sangra por el equipo">duelista</span>' : ''}</li>`;
@@ -284,6 +333,30 @@ function showLobby(data) {
   else if (!all) hint = 'Esperando a que los cuatro estén listos, dos por equipo.';
   else hint = me.host ? '¡Todo listo! Pulsa Comenzar.' : 'Cuando los cuatro estén listos, el anfitrión empieza la partida.';
   $('#w-hint').textContent = hint;
+}
+
+// Tōzai: the members of a pair, the one who plays first ahead
+const pairMembers = (players, pair) => players.filter((p) => p.team === pair).sort((a, b) => Number(a.relief) - Number(b.relief));
+
+// Tōzai: the four pairs of the waiting room, two by side.
+function showPairs(players, me) {
+  const box = ['E1', 'E2', 'W1', 'W2'].map((pair) => {
+    const members = pairMembers(players, pair);
+    const rows = members.map((p) => `<li class="${p.ready ? 'ready' : ''}">${escapeHTML(p.name)}${p.you ? ' <small>(tú)</small>' : ''}${p.host ? ' <span class="badge">anfitrión</span>' : ''} <small>${p.relief ? 'relevo' : 'titular'}</small></li>`).join('');
+    const mine = me.team === pair;
+    return `<section class="team pair side-${pair[0]}${mine ? ' mine' : ''}" data-pair="${pair}">
+      <h3>${PAIR_NAME[pair].join(' · ')} <span class="jp">${SIDE_JP[pair[0]]}</span></h3>
+      <ul>${rows}${'<li class="empty">— libre —</li>'.repeat(2 - members.length)}</ul>
+      <button class="paper${mine || members.length >= 2 ? ' hidden' : ''}" type="button" data-join-pair="${pair}">Unirse</button>
+      <span class="here">Estás aquí</span>
+    </section>`;
+  }).join('');
+  setIfChanged($('#waiting .pairs'), box);
+  const loose = players.filter((p) => !p.team);
+  $('#unassigned').innerHTML = loose.length ? `Sin pareja: ${loose.map((p) => escapeHTML(p.name) + (p.you ? ' (tú)' : '')).join(', ')}` : '';
+  const ready = $('#ready');
+  ready.textContent = me.ready ? 'No estoy listo' : 'Estoy listo';
+  ready.disabled = !me.team;
 }
 
 function escapeHTML(s) {
@@ -326,6 +399,7 @@ function showGame(v) {
     }
   }
   showCallouts($('#hud3d'), v, ui);
+  showRelayFlash($('#hud3d'), v, ui);
   showCoinTosses(v, ui);
   applyBloodScreen(v, ui, { effects: ui.bloodFx });
   // the teammate's hand waits for the deal to end (server clock and animation)
@@ -555,6 +629,9 @@ function portraitsHTML(v) {
       fluidTag(v, abs),
       bloodTag(v, abs),
       v.partner && v.partner.seat === abs ? '<i class="tag mate">compañero</i>' : '',
+      // Tōzai: my side, and who comes in at each seat
+      v.relay && p.team === v.players[v.seat].team ? '<i class="tag mate" title="Tu bando">bando</i>' : '',
+      relayTag(v, abs),
       p.abandoned ? '<i class="tag off">abandonó</i>' : !p.online ? '<i class="tag off">sin conexión</i>' : '',
       turn ? '<i class="tag turn">su turno</i>' : '',
     ].join('');
@@ -574,7 +651,7 @@ function roundInfoHTML(v) {
     <span>Depósitos ${v.kyoutaku} · Quedan ${v.wallLeft}</span>
     <span>Tú: <b class="${v.seat === v.dealer ? 'oya' : ''}">${WIND_ES[me.wind]}</b> · ${me.score}${streakTag(me) ? ` ${streakTag(me)}` : ''}</span>${v.wallMode === 'yakuman' ? `
     <span>Muro fluido${fluidTag(v, v.seat) ? ` ${fluidTag(v, v.seat)}` : ''}</span>` : ''}${v.tiles === 'washizu' ? `
-    <span>Washizu · se ven tus fichas de vidrio</span>` : ''}${roundBloodHTML(v)}`;
+    <span>Washizu · se ven tus fichas de vidrio</span>` : ''}${roundBloodHTML(v)}${relayInfoHTML(v)}`;
 }
 
 // The table's scores as seen from my seat: me at the bottom, the others in
@@ -626,10 +703,20 @@ function renderHud(v, ui) {
   setIfChanged(hud.querySelector('.tricks'), trayHTML(v, ui));
   setIfChanged(hud.querySelector('.oruga-slot'), orugaHTML(v, ui));
   setIfChanged(hud.querySelector('.furiten-slot'), v.furiten ? '<span class="furiten">Furiten <i class="jp">振聴</i></span>' : '');
-  const mate = v.partner ? escapeHTML(v.players[v.partner.seat].name) : '';
   const asks = [];
-  if (v.partner && v.partnerRequest !== null) asks.push(`<span>${mate} te pide</span>${tile(v.partnerRequest)}`);
-  if (v.partner && v.partnerNoRiichi && !v.players[v.seat].riichi) asks.push(`<span class="no-riichi">Compañero: no riichi <i class="jp">立直禁止</i></span>`);
+  if (v.relay) {
+    // Tōzai: on the bench I am told so; playing, my relief may ask
+    if (v.bench) asks.push(benchNoteHTML(v));
+    else {
+      const mate = escapeHTML(v.relay.seats[v.seat].bench);
+      if (v.partnerRequest !== null) asks.push(`<span>${mate} te pide</span>${tile(v.partnerRequest)}`);
+      if (v.partnerNoRiichi && !v.players[v.seat].riichi) asks.push(`<span class="no-riichi">${mate}: no riichi <i class="jp">立直禁止</i></span>`);
+    }
+  } else if (v.partner) {
+    const mate = escapeHTML(v.players[v.partner.seat].name);
+    if (v.partnerRequest !== null) asks.push(`<span>${mate} te pide</span>${tile(v.partnerRequest)}`);
+    if (v.partnerNoRiichi && !v.players[v.seat].riichi) asks.push(`<span class="no-riichi">Compañero: no riichi <i class="jp">立直禁止</i></span>`);
+  }
   setIfChanged(hud.querySelector('.ask'), asks.join(''));
 }
 
@@ -840,9 +927,9 @@ $('#join').addEventListener('click', async () => {
     return;
   }
   const practice = state.mode === 'practice';
-  const mode = practice ? (state.practiceMate ? 'teams' : 'classic') : state.mode;
+  const mode = practice ? ({ teams: 'teams', tozai: 'tozai' }[state.practiceMate] || 'classic') : state.mode;
   const room = practice
-    ? `bots-${mode === 'teams' ? 't' : 'c'}-${token.slice(0, 10)}`
+    ? `bots-${{ teams: 't', tozai: 'z' }[mode] || 'c'}-${token.slice(0, 10)}`
     : $('#room').value.trim().toLowerCase() || 'publica';
   state.name = name;
   state.room = room;
@@ -850,13 +937,21 @@ $('#join').addEventListener('click', async () => {
   store.set('mj.room', room);
   if (!practice) $('#room').value = room;
   state.lastHb = 0;
-  await api('join', { name, mode, levels: botLevels(), timing: state.timing, wall: state.wall, tiles: state.tiles, blood: state.blood, cheats: practice ? state.cheats : 'none', character: state.character });
+  await api('join', { name, mode, levels: botLevels(), timing: state.timing, wall: state.wall, tiles: state.tiles, blood: state.blood, cheats: practice ? state.cheats : 'none', relay: state.relay, character: state.character });
   pollLoop();
 });
 
 $('#leave').addEventListener('click', () => api('leave'));
 
 document.querySelectorAll('[data-join-team]').forEach((b) => b.addEventListener('click', () => api('team', { team: b.dataset.joinTeam })));
+$('#waiting .pairs').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-join-pair]');
+  if (b) api('team', { team: b.dataset.joinPair });
+});
+$('#w-relay').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-relay]');
+  if (b && b.getAttribute('aria-pressed') !== 'true') api('relay', { relay: Number(b.dataset.relay) });
+});
 $('#ready').addEventListener('click', () => api('ready', { ready: $('#ready').textContent === 'Estoy listo' }));
 document.querySelectorAll('[data-duelist]').forEach((b) => b.addEventListener('click', () => api('duelist')));
 $('#start').addEventListener('click', () => api('start'));
@@ -1066,6 +1161,8 @@ function showMode() {
   // (the town needs no room either: its games are against bots)
   $('#entry').classList.toggle('practice', practice || city);
   $('#entry').classList.toggle('city', city);
+  // Tōzai: a room of its own, or practice with Bot 1 as my relief
+  $('#entry').classList.toggle('tozai', state.mode === 'tozai' || (practice && state.practiceMate === 'tozai'));
   $('#join .es').textContent = city ? 'Ir a la ciudad' : practice ? 'Empezar práctica' : 'Entrar a la sala';
   $('#join .jp').textContent = city ? '街' : practice ? '稽古' : '入場';
 }
@@ -1221,11 +1318,33 @@ for (const id of ['#with-chars', '#s-chars']) {
 }
 showCharactersMode();
 
-$('#practice-mate').checked = state.practiceMate;
-$('#practice-mate').addEventListener('change', (e) => {
-  state.practiceMate = e.target.checked;
-  store.set('mj.practiceMate', state.practiceMate ? '1' : '0');
+// Bot 1 in practice: a rival, my teammate (by teams) or my relief (Tōzai).
+const MATES = { none: ['Rival', ''], teams: ['De compañero', 'por equipos'], tozai: ['De pareja', 'Tōzai, 8 en la mesa'] };
+function showMate() {
+  setIfChanged($('#mate-opts'), Object.entries(MATES).map(([id, [name, note]]) =>
+    `<button type="button" class="chalk-opt" data-mate="${id}" aria-pressed="${id === state.practiceMate}">${name}${note ? ` <small>${note}</small>` : ''}</button>`).join(''));
+}
+$('#mate-opts').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-mate]');
+  if (!b) return;
+  state.practiceMate = b.dataset.mate;
+  store.set('mj.practiceMate', state.practiceMate);
+  showMate();
+  showMode();
 });
+showMate();
+// Tōzai: discards per turn at the seat (opening a room or in practice)
+function showRelay() {
+  setIfChanged($('#relay-opts'), relayButtons(state.relay));
+}
+$('#relay-opts').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-relay]');
+  if (!b) return;
+  state.relay = Number(b.dataset.relay);
+  store.set('mj.relay', String(state.relay));
+  showRelay();
+});
+showRelay();
 showMode();
 
 // ------------------------------------------------------------------ city

@@ -213,6 +213,8 @@ function plaquesHTML(v, r, winners) {
 }
 
 function acceptHTML(v, r) {
+  // Tōzai: from the bench, the one playing the seat accepts
+  if (v.bench) return `<div class="accept waiting">Acepta ${esc(v.players[v.seat].name)}…</div>`;
   if (r.ready[v.seat]) return '<div class="accept waiting">Esperando a los demás…<span class="timer"></span></div>';
   return '<button class="paper act accept" type="button" data-action=\'{"type":"ok"}\'><span class="es">Aceptar</span><span class="jp"><span class="timer"></span> · 確認</span></button>';
 }
@@ -315,7 +317,8 @@ export function renderPartner(v, ui) {
   const open = ui.partnerOpen;
   panel.classList.toggle('open', open);
   const name = v.players[p.seat].name;
-  setHTML(document.getElementById('partner-toggle'), `<span class="es">Mano de tu compañero</span><span class="jp">相方手牌</span><b>${esc(name)}</b>`);
+  // (Tōzai: from the bench, the hand of my pair, the one I will play)
+  setHTML(document.getElementById('partner-toggle'), `<span class="es">${p.bench ? 'Mano de tu pareja · juega' : 'Mano de tu compañero'}</span><span class="jp">相方手牌</span><b>${esc(name)}</b>`);
   document.getElementById('partner-toggle').setAttribute('aria-expanded', String(open));
   const items = p.hand.map((id) => ({ key: String(id), html: tile(id, { attrs: `data-id="${id}"` }) }));
   // the slot for the drawn tile is always kept, so the row (centred on the
@@ -341,22 +344,28 @@ export function finalHTML(v, room, back = ['Volver al lobby', '退出'], record 
   // blood duel: a column with each one's blood
   const blood = v.final.some((f) => f.blood !== undefined) && !!v.blood;
   const rows = v.final.map((f) => `<span class="rank">${f.rank}.º</span>
-      <span class="who">${esc(f.name)}${f.seat === v.seat ? ' <small>(tú)</small>' : ''}</span>
+      <span class="who">${esc(f.name)}${f.seat === v.seat ? ` <small>(${v.relay ? 'tu pareja' : 'tú'})</small>` : ''}</span>
       <span class="num">${f.score}</span>
       <span class="num ${f.points >= 0 ? 'pos' : 'neg'}">${fmt(f.points)}</span>${blood ? finalBloodCell(f) : ''}`).join('');
   const uma = (v.config && v.config.uma) || [20, 10, -10, -20];
   const umaText = uma.map((x) => `${x > 0 ? '+' : '−'}${Math.abs(x)}`).join('/');
   let teams = '';
   if (v.players.every((p) => p.team)) {
-    const sum = { N: 0, S: 0 };
+    // by teams, or Tōzai by sides: each one's points summed (Tōzai: the
+    // rows are the pairs, named in the results)
+    const tozai = !!v.relay;
+    const ids = tozai ? ['E', 'W'] : ['N', 'S'];
+    const sum = Object.fromEntries(ids.map((t) => [t, 0]));
     for (const f of v.final) sum[v.players[f.seat].team] += f.points;
     const myTeam = v.players[v.seat].team;
-    const win = sum.N === sum.S ? null : sum.N > sum.S ? 'N' : 'S';
-    const label = { N: 'Equipo Norte', S: 'Equipo Sur' };
-    teams = `<div class="teamres">${['N', 'S'].map((t) => `<div class="${t === win ? 'won' : ''} ${t === myTeam ? 'mine' : ''}">
-        <b>${label[t]}${t === myTeam ? ' <small>(tu equipo)</small>' : ''}</b><span class="names">${v.players.filter((p) => p.team === t).map((p) => esc(p.name)).join(' · ')}</span>
+    const [a, b] = ids;
+    const win = sum[a] === sum[b] ? null : sum[a] > sum[b] ? a : b;
+    const label = { N: 'Equipo Norte', S: 'Equipo Sur', E: 'Bando Este', W: 'Bando Oeste' };
+    const names = (t) => v.final.filter((f) => v.players[f.seat].team === t).sort((x, y) => x.seat - y.seat).map((f) => esc(f.name)).join(' · ');
+    teams = `<div class="teamres">${ids.map((t) => `<div class="${t === win ? 'won' : ''} ${t === myTeam ? 'mine' : ''}">
+        <b>${label[t]}${t === myTeam ? ` <small>(tu ${tozai ? 'bando' : 'equipo'})</small>` : ''}</b><span class="names">${names(t)}</span>
         <span class="num ${sum[t] >= 0 ? 'pos' : 'neg'}">${fmt(sum[t])}</span></div>`).join('')}</div>
-      <p class="team-verdict">${win ? `¡Gana el ${label[win]}!` : 'Empate entre equipos'}</p>`;
+      <p class="team-verdict">${win ? `¡Gana el ${label[win]}!` : `Empate entre ${tozai ? 'bandos' : 'equipos'}`}</p>`;
   }
   const where = room && !room.startsWith('bots-') ? ` · sala «${esc(room)}»` : ' · práctica';
   const last = v.final[v.final.length - 1];
