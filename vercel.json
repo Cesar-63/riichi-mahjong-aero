@@ -5,6 +5,10 @@
     "api/game.js": {
       "maxDuration": 10,
       "includeFiles": "{server/engine/mortal/**,node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm,node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs}"
+    },
+    "api/replay.js": {
+      "maxDuration": 30,
+      "includeFiles": "{server/engine/mortal/**,node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm,node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs}"
     }
   },
   "headers": [

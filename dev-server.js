@@ -6,6 +6,7 @@ import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { POST } from './api/game.js';
 import { POST as report } from './api/report.js';
+import { POST as replay } from './api/replay.js';
 import { GET as health } from './api/health.js';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
@@ -22,7 +23,7 @@ const types = {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
-  const post = { '/api/game': POST, '/api/report': report }[url.pathname];
+  const post = { '/api/game': POST, '/api/report': report, '/api/replay': replay }[url.pathname];
   if (post && req.method === 'POST') {
     const chunks = [];
     for await (const c of req) chunks.push(c);

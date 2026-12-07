@@ -6,6 +6,11 @@ import { CHARACTERS, characterId, isCharacter, fillCharacters } from '../public/
 import { BLOOD_MODES, bled } from '../public/js/shared/blood.js';
 import { riichiDrama } from '../public/js/shared/drama.js';
 import { botCheat } from './engine/cheats.js';
+import { handSummary } from './engine/replay.js';
+import { RECORD_TTL, recordKeys, newRecordId } from './records.js';
+import { watchView, SPECTATOR_DELAY } from './spectate.js';
+
+export { RECORD_TTL, recordKeys };
 
 const env = (typeof process !== 'undefined' && process.env) || {};
 export const TIMING = {
@@ -71,7 +76,7 @@ const keys = (code) => ({
 
 function newRoom(code) {
   // mode: 'classic' (ranked, 4 individual players) or 'teams' (2 vs 2); set by whoever opens the room
-  return { code, version: 0, status: 'lobby', mode: null, timing: 'normal', wall: 'normal', tiles: 'normal', blood: 'none', cheats: 'none', queue: [], seats: null, game: null, clock: null, deadline: null };
+  return { code, version: 0, status: 'lobby', mode: null, timing: 'normal', wall: 'normal', tiles: 'normal', blood: 'none', cheats: 'none', queue: [], seats: null, game: null, clock: null, deadline: null, recordId: null };
 }
 
 function cleanName(n) {
@@ -112,6 +117,12 @@ async function route(body, store, now, op, code, token, k) {
     return { status: 200, body: viewFor(room, token, seen, now) };
   }
 
+  if (op === 'watch') {
+    // a spectator (#67): the table played again from the record, late
+    const room = await load(store, code);
+    return { status: 200, body: await watchView(room, store, token, body, now) };
+  }
+
   if (['join', 'leave', 'act', 'abandon', 'team', 'ready', 'start', 'fill', 'request', 'timing', 'wall', 'tiles', 'blood', 'character', 'duelist'].includes(op)) {
     let error = null;
     const r = await withRoom(store, code, now, (room, seen) => {
@@ -130,7 +141,7 @@ async function route(body, store, now, op, code, token, k) {
   return { status: 400, body: { error: 'op desconocida' } };
 }
 
-async function load(store, code) {
+export async function load(store, code) {
   const raw = await store.get(keys(code).room);
   return raw ? JSON.parse(raw) : newRoom(code);
 }
@@ -160,9 +171,11 @@ async function withRoom(store, code, now, fn, { wait = true, beat = null } = {})
     if (room.status === 'playing') changed = (await processTimeouts(room, now, seen)) || changed;
     if (changed) {
       room.version++;
+      const records = recordEntries(room, now);
       await store.saveUnlock([
         [k.room, JSON.stringify(room), ROOM_TTL],
         [k.meta, `${room.version}:${room.deadline || 0}`, ROOM_TTL],
+        ...records,
       ], k.lock);
       unlocked = true;
     }
@@ -170,6 +183,63 @@ async function withRoom(store, code, now, fn, { wait = true, beat = null } = {})
   } finally {
     if (!unlocked) await store.del(k.lock);
   }
+}
+
+// The record of the game in the room, to save with the room: the hands
+// closed since the last save (they leave the room) and, with them, what the
+// game is. Moves and hands are stamped with the time they were made.
+function recordEntries(room, now) {
+  const s = room.game;
+  if (!s) return [];
+  if (!room.recordId) {
+    // a game started before records existed: nothing to keep
+    s.recs = [];
+    return [];
+  }
+  for (const r of [...(s.recs || []), ...(s.rec ? [s.rec] : [])]) {
+    if (r.t0 === null || r.t0 === undefined) r.t0 = now;
+    for (const a of r.acts) if (a.t === undefined) a.t = now;
+  }
+  const done = s.recs || [];
+  const ended = room.status === 'finished' && !room.recordSaved;
+  const first = !room.recordList;
+  if (!done.length && !ended && !first) return [];
+  const out = done.map((r) => [recordKeys.hand(room.recordId, r.n), JSON.stringify(r), RECORD_TTL]);
+  room.recordList = [...(room.recordList || []), ...done.map(handSummary)];
+  s.recs = [];
+  if (ended) room.recordSaved = true;
+  out.push([recordKeys.game(room.recordId), JSON.stringify(recordMeta(room, now)), RECORD_TTL]);
+  return out;
+}
+
+function recordMeta(room, now) {
+  const s = room.game;
+  return {
+    id: room.recordId,
+    room: room.code,
+    mode: room.mode || 'classic',
+    practice: isBotRoom(room.code),
+    started: room.recordStarted,
+    ended: room.status === 'finished' ? now : null,
+    hands: room.recordList,
+    rules: {
+      timing: timingId(room.timing),
+      wall: wallId(room.wall),
+      tiles: tilesId(room.tiles),
+      blood: bloodId(room.blood),
+      cheats: cheatsId(room.cheats),
+      config: s.config,
+    },
+    // never the tokens
+    players: room.seats.map((p) => ({
+      name: p.name,
+      character: characterId(p.character),
+      bot: !!p.bot,
+      level: p.bot ? p.level || 'normal' : null,
+      team: p.team || null,
+    })),
+    final: s.final,
+  };
 }
 
 function apply(room, op, token, body, now, seen) {
@@ -392,6 +462,7 @@ function apply(room, op, token, body, now, seen) {
   const seat = room.seats.findIndex((s) => s.token === token);
   if (seat < 0) throw new Error('No estás en esta partida');
   const g = new Game(room.game);
+  g.time = now;
   const dec = room.clock.decisions[seat];
   const clk = clockOf(room);
   if (clk && dec && !dec.auto && g.s.phase !== 'result') {
@@ -440,6 +511,10 @@ function startGame(room, now, seen) {
     cheats: isBotRoom(room.code) && cheatsId(room.cheats) === 'garito',
   }).s;
   room.clock = { bank: [0, 0, 0, 0], decisions: {}, kyokuKey: null };
+  room.recordId = newRecordId();
+  room.recordStarted = now;
+  room.recordList = null;
+  room.recordSaved = false;
   afterChange(room, new Game(room.game), now);
   schedule(room, now, seen);
 }
@@ -587,6 +662,8 @@ export async function processTimeouts(room, now, seen) {
     const g = new Game(room.game);
     const [seatStr, d] = due[0];
     const seat = Number(seatStr);
+    // the move is made when its time ran out (the record keeps that)
+    g.time = Math.min(now, d.deadline);
     if (d.bot) {
       // modo garito: a bot that noticed a trick accuses when it is its
       // turn to decide (never its teammate); else it may play one of its
@@ -609,6 +686,8 @@ export async function processTimeouts(room, now, seen) {
 
 function viewFor(room, token, seen, now) {
   const base = { version: room.version, now, room: room.code, status: room.status, mode: room.mode || 'classic' };
+  // a finished game: its record, to watch it again (#67; never while it is played)
+  if (room.status === 'finished' && room.recordId) base.record = room.recordId;
   if (room.status === 'lobby') {
     return {
       ...base,
@@ -630,7 +709,8 @@ function viewFor(room, token, seen, now) {
     };
   }
   const seat = room.seats.findIndex((s) => s.token === token);
-  if (seat < 0) return { ...base, spectator: true, names: room.seats.map((s) => s.name) };
+  // somebody else's game: they may watch it, late (#67, op 'watch')
+  if (seat < 0) return { ...base, spectator: true, names: room.seats.map((s) => s.name), watchDelay: room.recordId ? SPECTATOR_DELAY : null };
   if (room.seats[seat].abandoned) return { ...base, abandoned: true };
   const g = new Game(room.game);
   const view = g.view(seat);

@@ -10,8 +10,9 @@ servidor. Es una prueba de concepto comunitaria y sin fines de lucro.
   [majiang-ai](https://github.com/kobalab/majiang-ai) (MIT) y
   [onnxruntime-web](https://www.npmjs.com/package/onnxruntime-web) (MIT).
 - Licencia **AGPL-3.0** (ver [Licencia](#licencia)).
-- El servidor es **una sola función de Vercel** (`api/game.js`) que guarda el
-  estado de cada sala en **Upstash Redis**.
+- El servidor son **funciones de Vercel** (`api/game.js` para las salas)
+  que guardan el estado de cada sala y las partidas jugadas en
+  **Upstash Redis**.
 - Funciona en cualquier navegador moderno (escritorio y móvil).
 
 ## Reglas implementadas
@@ -790,6 +791,66 @@ Quien se conecta a mitad de la pausa ve la animación acortada.
 
 La mesa 3D dibuja la "vista" que envía el servidor (`public/js/three3d/`).
 
+## Ver partidas
+
+Cada partida queda guardada y se puede mirar en la mesa 3D, con las cuatro
+manos abiertas y los comentarios del gato negro del pueblo. Todo pasa en
+`/repeticion.html`.
+
+- **Repetición.** Al terminar una partida, la hoja de resultados trae
+  **Ver la repetición**: un enlace propio de esa partida
+  (`repeticion.html?partida=…`) que se puede guardar o compartir. Se elige la
+  mano, se avanza y se retrocede jugada a jugada (**◀ Jugada** y
+  **Jugada ▶**, o las flechas), se pausa (espacio), se cambia la velocidad,
+  se salta a cualquier momento con la barra o a otra mano (**⏮ Mano**,
+  **Mano ⏭**, o Re Pág y Av Pág). Se elige **desde qué asiento** se mira y
+  si se ven **las cuatro manos** (desde una esquina del salón, como la vista
+  de transmisión del laboratorio) o solo la de ese asiento, desde su silla.
+  **Descargar el registro mjai de la mano** baja la mano en formato mjai,
+  para mjai-reviewer y herramientas parecidas.
+- **Mirar una sala en curso.** Quien entra a una sala con una partida en
+  curso ve en el lobby el enlace **mírala** (`repeticion.html?sala=…`): la
+  mesa de esa partida con las cuatro manos abiertas y los comentarios,
+  **siempre con retraso** (dos minutos), para que un jugador no pueda mirar
+  las manos rivales desde otra pestaña. Cuando la partida termina, el
+  espectador pasa a su repetición.
+- **Comentarios.** En cada jugada el gato dice a cuánto quedó la mano de
+  tenpai (shanten), cuántas **fichas útiles siguen vivas** (las que ese
+  jugador no ha visto), si había un descarte más eficiente, lo **peligroso**
+  del descarte contra un riichi o una mano con tres llamadas (seguro,
+  casi seguro, poco peligroso, peligroso, muy peligroso: genbutsu, suji y
+  honores vistos) y qué ficha más segura tenía, y los **yaku** que tiene o
+  a los que puede ir y cuántas fichas le faltan para cada uno. **Solo ese
+  asiento** deja solo los comentarios del asiento elegido. Al final de cada
+  mano dice un resumen: quién ganó y cuánto, y los descartes poco
+  eficientes o peligrosos de cada uno.
+- **Opinión de Mortal.** En la repetición, **Opinión de Mortal** hace que el
+  bot difícil revise cada decisión del asiento elegido (tarda unos
+  segundos): el gato dice qué habría hecho Mortal y cuánto pierde la jugada
+  real según su red ("por muy poco", "por algo", "por bastante", "por
+  mucho", con el número). Las jugadas que pierden bastante quedan en rojo
+  en la barra. Mortal es AGPL y vive aparte (`server/engine/mortal/`): sin
+  él, todo lo demás funciona igual.
+- **Resumen con un modelo de lenguaje (opcional).** Con `SUMMARY_API_KEY`
+  configurada, el resumen de fin de mano suma unas frases de un modelo de
+  lenguaje (DeepSeek por defecto). El modelo solo recibe los nombres de los
+  jugadores y los números ya calculados (resultado, descartes poco
+  eficientes o peligrosos, rones dejados pasar y, si se pidió, lo de
+  Mortal), nunca las fichas, y se le pide no calcular nada.
+  Sin la clave, solo están las frases escritas a mano.
+- **Quien juega no ve los comentarios.** La repetición solo abre partidas
+  terminadas, y un jugador sentado a una mesa en curso no puede mirarla en
+  vivo desde su navegador (el juego lo rechaza); a los demás les llega con
+  retraso.
+
+**Qué se guarda.** Por cada mano, el estado de la partida antes de repartir,
+los números al azar que usó (el barajado, los dados y lo demás) y cada
+jugada con su hora; con eso el motor vuelve a jugar la mano exactamente
+igual (`server/engine/replay.js`). Junto a eso, el registro mjai de la mano
+y su resultado; y de la partida, los jugadores (nombre, personaje, si era
+bot), las reglas y el resultado final. Nunca los tokens de los jugadores. Se
+guarda en Redis durante un año (`RECORD_DAYS`).
+
 ## Juego por equipos
 
 Solo en el modo **Por equipos**:
@@ -964,12 +1025,14 @@ robos ajenos. El registro se validó con `validate_logs` de Mortal, que
 comprueba la legalidad de cada evento y los puntos de cada agari, sobre las
 partidas aleatorias de `test/mjai.test.js` y sobre partidas entre bots. Las
 de las pruebas se guardan con `MJAI_DUMP=dir npm test`. Más contexto en
-[docs/ia-investigacion.md](docs/ia-investigacion.md).
+[docs/ia-investigacion.md](docs/ia-investigacion.md). El registro de cada
+mano queda guardado con la partida (ver [Ver partidas](#ver-partidas)) y se
+descarga desde la repetición.
 
 ## Desplegar en Vercel
 
 1. Importa este repositorio en Vercel (*Add New → Project*). No necesita
-   configurar nada: `vercel.json` sirve `public/` y la función `api/game.js`.
+   configurar nada: `vercel.json` sirve `public/` y las funciones de `api/`.
 2. En el proyecto: *Storage → Create Database →* **Upstash for Redis** (plan
    gratuito) y conéctala al proyecto. Eso crea las variables
    `KV_REST_API_URL` y `KV_REST_API_TOKEN` (también se aceptan
@@ -988,7 +1051,15 @@ producción.
 Variables opcionales: `TURN_SECONDS` (5), `BANK_SECONDS` (10),
 `RESULT_SECONDS` (20, tiempo para cerrar la pantalla de resultado; cuenta desde que termina la mano, antes de la revelación y el pago con palitos),
 `CINEMA_SECONDS` (5, pausa de todos los relojes tras un riichi con cinemática, el de quien va último o cualquiera en la última mano; 0 la quita),
-`BLOOD_CINEMA_SECONDS` (7, tiempo extra de la hoja de resultado cuando un pago le quita sangre a un jugador, para su cinemática; 0 lo quita).
+`BLOOD_CINEMA_SECONDS` (7, tiempo extra de la hoja de resultado cuando un pago le quita sangre a un jugador, para su cinemática; 0 lo quita),
+`RECORD_DAYS` (365, días que se guarda cada partida para verla de nuevo),
+`SPECTATOR_DELAY_SECONDS` (120, retraso con que un espectador ve una sala en curso; ver [Ver partidas](#ver-partidas)).
+
+Para el resumen de fin de mano con un modelo de lenguaje (opcional), define
+`SUMMARY_API_KEY`; `SUMMARY_API_URL` (por defecto
+`https://api.deepseek.com/chat/completions`) y `SUMMARY_MODEL` (por defecto
+`deepseek-chat`) sirven para cualquier servicio compatible con la API de
+chat de OpenAI. Sin la clave no se llama a ningún servicio.
 
 Para leer los [reportes](#reportes) de los jugadores en `/reportes.html`,
 define `REPORTS_KEY` (una clave larga cualquiera) en *Settings → Environment
@@ -1002,6 +1073,12 @@ usa del orden de 15.000–20.000 comandos de Redis y unas 10.000 invocaciones de
 la función, así que el plan gratuito de Upstash alcanza para unas pocas
 decenas de partidas al mes. Para más uso, un plan de pago de Upstash o pasar
 a un servicio de tiempo real (ver "Limitaciones").
+
+Guardar las partidas suma poco: una escritura por mano (unos 15 kB) y por
+partida. Mirar una sala en curso cuesta como un jugador más: el espectador
+consulta cada segundo y cada consulta lee la sala (y a veces una mano
+guardada). Una repetición lee la mano una vez; la opinión de Mortal se
+calcula una vez por mano y asiento, y queda guardada.
 
 ## Desarrollo local
 
@@ -1104,29 +1181,36 @@ imágenes, las fichas se dibujan con CSS.
 
 ```
 api/game.js              Función de Vercel (POST /api/game)
+api/replay.js            Función de Vercel (POST /api/replay): partidas guardadas, para verlas de nuevo
 api/report.js            Función de Vercel (POST /api/report): reportes de los jugadores
 server/reports.js        Reportes: guardar (con la sala del servidor, sin tokens), listar, leer y borrar
-server/handler.js        Salas, cola, temporizadores, vistas por jugador
+server/handler.js        Salas, cola, temporizadores, vistas por jugador; guarda el registro de cada partida
+server/records.js        Dónde se guarda el registro de una partida (claves de Redis y caducidad)
+server/replay.js         Repeticiones: la mano jugada de nuevo, vista desde un asiento, con comentarios, Mortal y resumen
+server/spectate.js       Espectador de una sala en curso, con retraso
 server/store.js          Upstash Redis (REST) o memoria
 server/engine/game.js    Máquina de estados de la partida (reglas)
 server/engine/score.js   Yaku, fu y puntos
 server/engine/hand.js    Descomposición de manos, esperas, shanten
 server/engine/mjai.js    Notación y registro mjai, vista por asiento
+server/engine/replay.js  Vuelve a jugar una mano desde su registro
+server/engine/analysis.js  Comentarios sin IA: shanten, fichas vivas, peligro, yaku
 server/engine/bot.js     Bots: decisión, peticiones del compañero, respaldo
 server/engine/cheats.js  Modo garito: las mañas en el muro y la mano, y las de los bots
 server/engine/fluid.js   Muro fluido (experimento): el yakuman más cercano a una mano
 server/engine/majiang-bot.js  Adaptador a majiang-ai (registro mjai → majiang-core)
-server/engine/mortal/    Bot difícil: codificador (WASM), red (ONNX) y adaptador a Mortal
+server/engine/mortal/    Bot difícil: codificador (WASM), red (ONNX), adaptador a Mortal y su revisión de una mano (review.js)
 mortal/                  Fuentes del bot difícil (libriichi en Rust) y herramientas
 public/                  Cliente (index.html, css/, js/)
 public/models/personajes/  Personajes de la mesa (glTF con esqueleto)
 public/img/personajes/   Retratos de los personajes para el lobby
 scripts/personajes/      Arma los personajes (build.py) y sus retratos (retratos.mjs)
 public/img/              Dibujos SVG del salón (lámpara, luz, humo, pared, marco, pizarra, tiza, papel arrugado, huella, chincheta)
-public/js/shared/        Modelo de fichas, lista de personajes, niveles de la racha (streak.js), reglas del duelo de sangre (blood.js), las mañas del garito (cheats.js) y registro de jugadas de la vista de transmisión (playlog.js) y qué riichi tienen cinemática (drama.js)
+public/js/shared/        Modelo de fichas, lista de personajes, niveles de la racha (streak.js), reglas del duelo de sangre (blood.js), las mañas del garito (cheats.js) y registro de jugadas de la vista de transmisión (playlog.js), qué riichi tienen cinemática (drama.js) y las frases del comentarista (commentary.js)
 public/js/blood-ui.js    Duelo de sangre en pantalla: opción, medidor, moneda, efectos
 public/js/cheats-ui.js   Modo garito en pantalla: opción, bandeja de mañas, acusación, selector de la oruga
 public/js/three3d/       Mesa 3D (three.js); tuning.js: velocidades, tiempos y luz; climate.js: climas de la racha; hallucinate.js: alucinaciones del duelo de sangre; bloodmachine.js: sus máquinas de sangre; gestures.js: gestos de las mañas del garito; payments.js: pago con palitos (física); sticks.js: palitos del cajón y quién le paga a quién
+public/repeticion.html   Ver partidas: repetición y espectador en vivo (js/replay.js)
 public/js/report.js      El letrero de reportes: pantallazo, estado del cliente, errores y la hoja
 public/reportes.html     Lectura de los reportes (js/reports-admin.js), con REPORTS_KEY
 public/lab.html          Laboratorio de animaciones (js/lab.js, lab/scenarios.json)
@@ -1153,7 +1237,8 @@ las manos ajenas ni la pared).
   tiempo real a Ably, Pusher, PartyKit o un servidor Node con WebSockets; el
   motor (`server/engine`) es independiente del transporte.
 - No hay cuentas, rating ni historial: el "ranked" se limita a las reglas y
-  al cálculo final de puntos.
+  al cálculo final de puntos. Las partidas se guardan, pero solo se abren
+  con su enlace (no hay una lista de partidas).
 - En doble ron, cada ganador cobra los honba y los depósitos de riichi van al
   primero en orden de turno desde quien descartó.
 - En pao se aplica la responsabilidad a todo el valor de la mano.

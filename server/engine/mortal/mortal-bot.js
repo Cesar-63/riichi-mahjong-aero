@@ -39,7 +39,7 @@ export const warmUp = () => getSession();
 const RED = { 34: 4, 35: 13, 36: 22 };
 const kindOf = (a) => (a < 34 ? { t: a, red: false } : { t: RED[a], red: true });
 
-async function qValues({ obs, mask }) {
+export async function qValues({ obs, mask }) {
   const s = await getSession();
   const { q } = await s.run({
     obs: new ort.Tensor('float32', obs, [1, OBS_ROWS, 34]),
