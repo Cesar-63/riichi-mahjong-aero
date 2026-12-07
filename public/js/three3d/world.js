@@ -184,7 +184,13 @@ export function createWorld(container, { signal } = {}) {
   window.addEventListener('resize', fit, { signal });
   fit();
 
-  renderer.setAnimationLoop(() => {
+  // The loop runs only while the table is on screen (setActive). A hidden
+  // WebGL canvas gets no back-pressure from the compositor: its frames pile
+  // up in the GPU's queue, and the first one shown again waits for all of
+  // them (#72: with software rendering, a few seconds in the menu froze the
+  // next game for half a minute).
+  let active = true;
+  const loop = () => {
     const dt = Math.min(clock.getDelta(), 0.1);
     const t = clock.elapsedTime;
     applyLight();
@@ -198,7 +204,14 @@ export function createWorld(container, { signal } = {}) {
       renderer.clearDepth();
       draw(s2, c2, true);
     }
-  });
+  };
+  renderer.setAnimationLoop(loop);
+  function setActive(on) {
+    if (active === !!on) return;
+    active = !!on;
+    if (active) clock.getDelta(); // the time away is not one long frame
+    renderer.setAnimationLoop(active ? loop : null);
+  }
 
   // Render passes for the lab's video capture, as guides for video-to-video
   // models: 'color' (the game as it is), 'arcilla' (every surface in one
@@ -284,7 +297,10 @@ export function createWorld(container, { signal } = {}) {
     showOverlays: (on) => { overlaysOn = on; },
     // lab: 'color', 'arcilla' or 'profundidad' (see draw above)
     setPass: (p) => { pass = p; },
+    // draw only while the table is on screen (see loop above)
+    setActive,
     destroy() {
+      active = false;
       renderer.setAnimationLoop(null);
       renderer.dispose();
       renderer.forceContextLoss();

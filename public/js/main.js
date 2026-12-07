@@ -433,6 +433,13 @@ showAutoButtons();
 
 // The 3D renderer (three.js) is downloaded when the first game starts.
 let table3d = null;
+// The table draws only while the game screen is on screen: in the menu and
+// in town it would pile frames up in the GPU's queue and freeze the next
+// game (#72).
+const gameOnScreen = (t) => t.setActive(!$('#game').classList.contains('hidden'));
+new MutationObserver(() => {
+  if (table3d) table3d.then(gameOnScreen);
+}).observe($('#game'), { attributes: true, attributeFilter: ['class'] });
 function ensure3d() {
   if (!table3d) {
     table3d = import('./three3d/table3d.js').then((m) => {
@@ -464,6 +471,7 @@ function ensure3d() {
         $('#game').classList.toggle('v-overview', name === 'overview' || name === 'free');
       });
       t.setCharacters(state.ui.characters);
+      gameOnScreen(t);
       t.onPoints(({ open }) => {
         if (open) return;
         $('#scores3d').classList.add('hidden');
