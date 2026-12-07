@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ver partida</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat+Brush&family=Kaushan+Script&family=Shippori+Mincho+B1:wght@500;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <script>
+    // The page's own clock, as in the animation lab (lab.html): every
+    // animation of the table runs on performance.now(), so a virtual one
+    // lets the replay pause, and go back by playing the hand again fast.
+    (() => {
+      const real = performance.now.bind(performance);
+      const clock = { t: real(), last: real(), speed: 1, paused: false, ff: 0 };
+      window.replayClock = clock;
+      performance.now = () => clock.t;
+      const pump = () => {
+        const r = real();
+        if (clock.ff > 0) {
+          const d = Math.min(100, clock.ff);
+          clock.t += d;
+          clock.ff -= d;
+        } else if (!clock.paused) clock.t += (r - clock.last) * clock.speed;
+        clock.last = r;
+        const rate = clock.paused && clock.ff <= 0 ? 0 : clock.ff > 0 ? 1 : clock.speed;
+        for (const a of document.getAnimations()) if (a.playbackRate !== rate) a.playbackRate = rate;
+        requestAnimationFrame(pump);
+      };
+      requestAnimationFrame(pump);
+    })();
+  </script>
+  <style>
+    body { overflow: hidden; }
+    #rp-stage { position: fixed; left: 0; top: 0; bottom: 0; right: 380px; }
+    #rp-stage .callouts { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+    #rp-stage.cinema .callouts { visibility: hidden; }
+    #rp-panel {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 380px;
+      overflow: auto;
+      padding: 14px 16px 30px;
+      color: var(--cream);
+      background: var(--navy);
+      border-left: 1px solid var(--navy-rim);
+      font-size: 14px;
+    }
+    #rp-panel h1 { margin: 0 0 2px; font-family: var(--f-title); font-weight: 400; font-size: 24px; }
+    #rp-panel h2 {
+      margin: 16px 0 8px;
+      padding-bottom: 4px;
+      border-bottom: 1px solid var(--navy-inner);
+      font-family: var(--f-title);
+      font-weight: 400;
+      font-size: 17px;
+    }
+    #rp-panel p { margin: 4px 0; color: var(--navy-text); line-height: 1.4; }
+    #rp-panel select {
+      width: 100%;
+      font: inherit;
+      color: var(--cream);
+      background: #0a1128;
+      border: 1px solid #5a6896;
+      padding: 4px 6px;
+    }
+    .rp-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+    .rp-row .paper { padding: 5px 10px; font-size: 13px; transform: none; }
+    .rp-row .paper[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--red); color: var(--red-ink); }
+    .rp-row .paper:disabled { opacity: .5; }
+    #rp-seek { width: 100%; accent-color: var(--gold); }
+    .rp-marks { height: 6px; margin-top: 2px; position: relative; }
+    .rp-marks i { position: absolute; top: 0; width: 2px; height: 6px; background: var(--gold); opacity: .6; }
+    .rp-marks i.mortal { background: #ff8d7e; opacity: 1; height: 8px; }
+    .rp-status { color: var(--gold); font-variant-numeric: tabular-nums; }
+    #rp-scores { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 3px 10px; margin: 6px 0; }
+    #rp-scores .wind { color: var(--gold); font-family: var(--f-title); }
+    #rp-scores .num { font-variant-numeric: tabular-nums; text-align: right; }
+    #rp-scores .me { color: var(--gold); font-weight: 700; }
+    #rp-scores .riichi::after { content: " · riichi"; color: #ff8d7e; font-weight: 400; }
+    /* the commentator: the town's black cat */
+    .rp-cat { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 10px; align-items: start; margin-top: 8px; }
+    .rp-cat svg { width: 54px; height: 54px; padding: 4px; background: var(--cream); border-radius: 50%; }
+    .rp-bubble {
+      position: relative;
+      min-height: 54px;
+      padding: 10px 12px;
+      color: #1d1a16;
+      background: var(--cream);
+      border-radius: 10px;
+      line-height: 1.4;
+    }
+    .rp-bubble::before {
+      content: "";
+      position: absolute;
+      left: -8px;
+      top: 18px;
+      border: 8px solid transparent;
+      border-right-color: var(--cream);
+      border-left: 0;
+    }
+    .rp-bubble p { margin: 0 0 4px !important; color: #1d1a16 !important; }
+    .rp-bubble p:last-child { margin-bottom: 0 !important; }
+    .rp-bubble .danger { color: #a3261b !important; }
+    .rp-bubble .efficiency { color: #5a4a10 !important; }
+    .rp-bubble .mortal { color: #1f3d7a !important; font-weight: 700; }
+    .rp-bubble .hand, .rp-bubble .summary { font-weight: 700; }
+    .rp-bubble .llm { font-style: italic; }
+    .rp-help { font-size: 12px; }
+    #rp-error { color: #ff8d7e; }
+    @media (max-width: 800px) {
+      #rp-stage { right: 0; bottom: 48vh; }
+      #rp-panel { top: auto; width: 100%; height: 48vh; border-left: 0; border-top: 1px solid var(--navy-rim); }
+    }
+  </style>
+</head>
+<body>
+  <div id="rp-stage">
+    <div class="callouts">
+      <div class="callout" data-seat="0"></div><div class="callout" data-seat="1"></div>
+      <div class="callout" data-seat="2"></div><div class="callout" data-seat="3"></div>
+    </div>
+  </div>
+  <aside id="rp-panel">
+    <h1 id="rp-title">Ver partida</h1>
+    <p id="rp-sub"></p>
+    <p id="rp-error" role="alert"></p>
+
+    <div id="rp-saved" class="hidden">
+      <h2>Mano</h2>
+      <select id="rp-hand" aria-label="Mano"></select>
+      <div class="rp-row">
+        <button class="paper" type="button" id="rp-prev-hand" title="Mano anterior (Re Pág)">⏮ Mano</button>
+        <button class="paper" type="button" id="rp-prev" title="Jugada anterior (←)">◀ Jugada</button>
+        <button class="paper" type="button" id="rp-play" title="Pausa / seguir (espacio)">⏸ Pausa</button>
+        <button class="paper" type="button" id="rp-next" title="Jugada siguiente (→)">Jugada ▶</button>
+        <button class="paper" type="button" id="rp-next-hand" title="Mano siguiente (Av Pág)">Mano ⏭</button>
+      </div>
+      <div class="rp-row">
+        <span>Velocidad</span>
+        <select id="rp-speed" style="width:auto">
+          <option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option>
+        </select>
+        <span class="rp-status" id="rp-step"></span>
+      </div>
+      <input type="range" id="rp-seek" min="0" max="1000" step="10" value="0" aria-label="Ir a un momento de la mano">
+      <div class="rp-marks" id="rp-marks" title="Cada marca es una jugada; en rojo, las que Mortal habría hecho de otra forma"></div>
+    </div>
+
+    <div id="rp-live" class="hidden">
+      <h2>En vivo</h2>
+      <p id="rp-live-note"></p>
+    </div>
+
+    <h2>Desde qué asiento</h2>
+    <div class="rp-row" id="rp-seats"></div>
+    <div class="rp-row">
+      <label class="check" title="Las cuatro manos abiertas sobre la mesa, vista desde una esquina"><input type="checkbox" id="rp-open" checked> Las cuatro manos</label>
+      <label class="check" title="Los personajes sentados a la mesa"><input type="checkbox" id="rp-people" checked> Personajes</label>
+    </div>
+    <div id="rp-scores"></div>
+
+    <h2>Comentarios</h2>
+    <div class="rp-row">
+      <label class="check" title="Comentar solo las jugadas del asiento elegido"><input type="checkbox" id="rp-only-seat"> Solo ese asiento</label>
+      <button class="paper hidden" type="button" id="rp-mortal" title="Mortal, el bot difícil, revisa cada decisión del asiento elegido (tarda unos segundos)">Opinión de Mortal</button>
+    </div>
+    <div class="rp-cat">
+      <svg viewBox="0 0 60 60" aria-hidden="true"><path d="M12 54 C 10 34, 14 22, 20 18 L 16 4 L 27 14 C 29 13.5, 31 13.5, 33 14 L 44 4 L 40 18 C 46 22, 50 34, 48 54 Z" fill="#111"/><ellipse cx="24" cy="26" rx="3" ry="4" fill="#e8c547"/><ellipse cx="36" cy="26" rx="3" ry="4" fill="#e8c547"/><ellipse cx="24" cy="26" rx="1" ry="3" fill="#111"/><ellipse cx="36" cy="26" rx="1" ry="3" fill="#111"/></svg>
+      <div class="rp-bubble" id="rp-say" aria-live="polite"><p>Miau. Elige una mano y mira.</p></div>
+    </div>
+    <p class="rp-help" id="rp-help">El gato del pueblo comenta cada jugada: a cuánto queda de tenpai, cuántas fichas útiles siguen vivas (las que ese jugador no ha visto), lo peligroso de cada descarte contra un riichi o una mano con tres llamadas, y los yaku a los que puede ir. Con <b>Opinión de Mortal</b>, también qué habría hecho el bot difícil y cuánto pierde la jugada real según su red.</p>
+    <p class="rp-help"><a id="rp-mjai" class="hidden" download>Descargar el registro mjai de la mano</a></p>
+    <p class="rp-help"><a href="./">Volver al juego</a></p>
+  </aside>
+  <script type="module" src="js/replay.js"></script>
+</body>
+</html>

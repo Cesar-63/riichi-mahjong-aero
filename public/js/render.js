@@ -338,7 +338,8 @@ export function renderPartner(v, ui) {
 
 // Paper score sheet at the end of the game.
 // back: what the button that leaves the sheet says (the town has its own)
-export function finalHTML(v, room, back = ['Volver al lobby', '退出']) {
+// record: the game's record id (#67), for the link to its replay
+export function finalHTML(v, room, back = ['Volver al lobby', '退出'], record = null) {
   const fmt = (x) => `${x > 0 ? '+' : x < 0 ? '−' : '±'}${Math.abs(Math.round(x * 10) / 10).toFixed(1)}`;
   // blood duel: a column with each one's blood
   const blood = v.final.some((f) => f.blood !== undefined) && !!v.blood;
@@ -381,5 +382,5 @@ export function finalHTML(v, room, back = ['Volver al lobby', '退出']) {
       </div>
       <p class="f-note">Uma ${umaText} · oka +20 al primero · retorno 30.000 · resultado en miles${blood ? ` · sangre: ${v.blood.rate} cc por cada 1000 (los resultados negativos se pagan en sangre)` : ''}</p>
     </div>
-    <div class="f-actions"><button class="paper" type="button" data-ui="lobby"><span class="es">${back[0]}</span><span class="jp">${back[1]}</span></button></div>`;
+    <div class="f-actions">${record ? `<a class="paper" href="repeticion.html?partida=${esc(record)}" target="_blank" rel="noopener"><span class="es">Ver la repetición</span><span class="jp">牌譜</span></a>` : ''}<button class="paper" type="button" data-ui="lobby"><span class="es">${back[0]}</span><span class="jp">${back[1]}</span></button></div>`;
 }

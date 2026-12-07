@@ -968,3 +968,29 @@ test('Tōzai fill and abandon: bots take the free places; leaving from the bench
   const last = await call({ op: 'abandon', token: tozaiTokens[1] });
   assert.equal(last.status, 'lobby', 'the last human frees the room');
 });
+
+test('Tōzai with spectators and records (#67): the bench cannot watch, and seats are named by pair', async () => {
+  const { recordKeys } = await import('../server/handler.js');
+  globalThis.__mjStore = new Map();
+  const store = createStore({});
+  const now = 86_000_000;
+  const call = await startTozai(store, 'tz7', now);
+  const seats = await tozaiSeats(call);
+  // the one on the bench plays at this table: no open hands for them
+  const benchWatch = await call({ op: 'watch', token: seats[0].bench });
+  assert.equal(benchWatch.watch.refused, true);
+  assert.equal((await call({ op: 'watch', token: seats[0].active })).watch.refused, true);
+  const stranger = await call({ op: 'watch', token: '9'.repeat(32) });
+  assert.equal(stranger.watch.refused, undefined);
+  assert.ok(stranger.watch.names.every((n) => / y /.test(n)), 'pairs, as in the results');
+  // somebody who tries to join sees the pairs
+  const late = await call({ op: 'poll', token: '9'.repeat(32) });
+  assert.equal(late.spectator, true);
+  assert.ok(late.names.every((n) => / y /.test(n)));
+  // the record names each seat by its pair, and keeps the mode
+  const room = JSON.parse(globalThis.__mjStore.get('mj:room:tz7').v);
+  const meta = JSON.parse(await store.get(recordKeys.game(room.recordId)));
+  assert.equal(meta.mode, 'tozai');
+  assert.deepEqual(meta.players.map((p) => p.name), room.seats.map((s) => s.pairName));
+  assert.equal(JSON.stringify(meta).includes(tozaiTokens[0]), false, 'never the tokens');
+});
