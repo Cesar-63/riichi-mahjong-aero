@@ -1092,6 +1092,29 @@ mesa 3D real para mirar las animaciones de cerca y afinarlas:
   [docs/animaciones-ia.md](docs/animaciones-ia.md). Los videos quedan en
   `capturas/` (fuera del repositorio).
 
+## Panel de personajes
+
+`/personajes.html` (en local `http://localhost:3000/personajes.html`; no está
+enlazado desde el juego) muestra todos los modelos de personajes en 3D, en
+fila: los siete de la mesa y el gato de la ciudad.
+
+- **Elegir uno:** con su tarjeta, con un clic sobre el modelo o con las
+  flechas ← →; la cámara se acerca. **Todos en fila** (o `Esc`) vuelve a la
+  fila. `?p=<id>` abre la página con uno elegido (por ejemplo
+  `personajes.html?p=momo`). Un clic en el gato lo hace maullar.
+- **Cámara:** arrastrar para girar, rueda para acercar; **Girar sola** la
+  deja dando vueltas.
+- **Pose,** para todos a la vez: de pie, caminando, sentado (en un piso, con
+  los brazos sobre una mesa larga) y levantándose de una cama, las mismas de
+  la ciudad (`public/js/city/actors.js`). **Muebles** esconde el piso, la mesa
+  y la cama.
+- **Vista:** con la luz de la mesa, sin luz (la textura tal cual, como en la
+  ciudad) o **por hueso** (cada pieza del color de la articulación de la que
+  cuelga, para revisar el reparto de `build.py`); **Malla** muestra los
+  triángulos.
+- **Ficha** del elegido: caras, vértices, piezas sueltas, huesos, altura,
+  ancho, peso del `.glb` y su atlas de texturas.
+
 ## Fichas
 
 Las imágenes vienen del set `Regular` de
@@ -1130,6 +1153,7 @@ public/js/three3d/       Mesa 3D (three.js); tuning.js: velocidades, tiempos y l
 public/js/report.js      El letrero de reportes: pantallazo, estado del cliente, errores y la hoja
 public/reportes.html     Lectura de los reportes (js/reports-admin.js), con REPORTS_KEY
 public/lab.html          Laboratorio de animaciones (js/lab.js, lab/scenarios.json)
+public/personajes.html   Panel con todos los modelos de personajes (js/gallery.js)
 scripts/lab-scenarios.mjs  Arma las escenas del laboratorio
 scripts/lab-capture.mjs  Graba escenas del laboratorio en video (color, arcilla, profundidad)
 scripts/exhibition/      Partida de exhibición entre bots: estilos, búsqueda de la partida y sus escenas del laboratorio

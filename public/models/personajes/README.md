@@ -36,6 +36,9 @@ escribe los `.glb` de esta carpeta:
 - `--huesos` escribe además `*_huesos.glb`, con un color por articulación,
   para revisar el reparto de piezas (no se suben al repositorio).
 
+Para verlos todos juntos, en 3D y desde cualquier ángulo: `/personajes.html`
+(ver "Panel de personajes" en el README principal).
+
 Los modelos quedan de pie, en reposo. Sentarlos y moverlos es trabajo del
 juego (`public/js/three3d/characters.js`), que calcula todo por código.
 
