@@ -1,6 +1,8 @@
-// 3D stage for the table: renderer, camera and the setting, a dim mahjong
-// parlour like the Tetsuya games (wooden table with green felt under a warm
-// lamp, chairs in the dark).
+// 3D stage for the table: renderer, camera and the setting (the venue,
+// chosen per room): a dim mahjong parlour like the Tetsuya games (wooden
+// table with green felt under a warm lamp, chairs in the dark), or a Y2K
+// lounge with an automatic table (chrome rails, a see-through top over the
+// machine that automatic.js draws, egg chairs on a glossy floor).
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { RoundedBoxGeometry } from '../../vendor/three/RoundedBoxGeometry.js';
 import { TUNING } from './tuning.js';
@@ -8,6 +10,11 @@ import { createClimate } from './climate.js';
 
 export const TABLE = 30; // table side in world units (1 unit = one tile width)
 export const FOV = 40; // the camera's field of view, unless a view sets its own
+// where the table stands (server/handler.js VENUES)
+export const VENUES = ['salon', 'auto'];
+// the automatic table's top (a see-through panel, its face at y = 0) and
+// the floor of the cabinet under it, where its machine stands
+export const AUTO = { floor: -2.4 };
 
 // the player's view with characters at the table (see fit below): how high and how far behind the
 // table's edge the camera is, where it looks and how wide
@@ -31,23 +38,63 @@ export function createWorld(container, { signal } = {}) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
   envScene.add(gradientDome([0x050403, 0x16110c, 0x2a2118], new THREE.Vector3(0, 1, 0), 0xfff0d0, 0.9));
-  const lights = addParlour(scene);
-  scene.environment = pmrem.fromScene(envScene, 0.02).texture;
-  scene.background = new THREE.Color(0x080706);
+  const lights = addLamp(scene);
+  const salon = new THREE.Group();
+  const parlour = addParlour(salon);
+  // the Y2K lounge: the sky and the light panels round the room are one
+  // painted panorama, which is also what the chrome reflects
+  const lounge = new THREE.Group();
+  const loungeFloor = addLounge(lounge);
+  const loungeSky = loungePanorama();
+  const looks = {
+    salon: {
+      group: salon, floor: parlour.floor, env: pmrem.fromScene(envScene, 0.02).texture, background: new THREE.Color(0x080706),
+      fog: [0x080706, 60, 140], sky: 0xffdcb0, ground: 0x0a0806, ambient: 0xffe6c8, lamp: 0xffd9a6, angle: Math.PI / 4.2, penumbra: 0.75, light: () => TUNING.light,
+    },
+    auto: {
+      group: lounge, floor: loungeFloor, env: pmrem.fromEquirectangular(loungeSky).texture, background: loungeSky,
+      fog: [0x1c2370, 60, 200], sky: 0xdcecff, ground: 0x5a3fb8, ambient: 0xe8f0ff, lamp: 0xf4f8ff, angle: Math.PI / 3.4, penumbra: 0.6, light: () => TUNING.lounge,
+    },
+  };
+  scene.add(salon, lounge);
+  const chairs = addChairs(scene);
   scene.fog = new THREE.Fog(0x080706, 60, 140);
-  // a parlour lit by one weak lamp, kept on the dim side (tuning.js; read
-  // every frame so the lab can change it live)
+  let venue = null;
+  // the venue's light, tuned in tuning.js (read every frame so the lab can
+  // change it live): the parlour is lit by one weak lamp, kept on the dim
+  // side; the lounge is bright and cool
   const applyLight = () => {
-    const L = TUNING.light;
+    const L = looks[venue].light();
     renderer.toneMappingExposure = L.exposure;
     scene.environmentIntensity = L.environment;
     lights.lamp.intensity = L.lamp;
     lights.hemi.intensity = L.hemi;
     lights.ambient.intensity = L.ambient;
   };
-  applyLight();
   // what surrounds the table while somebody is on a streak (climate.js)
   const climate = createClimate({ scene, lights, fog: scene.fog });
+  function setVenue(id) {
+    const next = VENUES.includes(id) ? id : 'salon';
+    if (next === venue) return;
+    venue = next;
+    const look = looks[venue];
+    for (const [k, l] of Object.entries(looks)) l.group.visible = k === venue;
+    for (const c of chairs) for (const [k, m] of Object.entries(c.userData.models)) m.visible = k === venue;
+    scene.environment = look.env;
+    scene.background = look.background;
+    scene.fog.color.setHex(look.fog[0]);
+    [scene.fog.near, scene.fog.far] = look.fog.slice(1);
+    lights.hemi.color.setHex(look.sky);
+    lights.hemi.groundColor.setHex(look.ground);
+    lights.ambient.color.setHex(look.ambient);
+    lights.lamp.color.setHex(look.lamp);
+    lights.lamp.angle = look.angle;
+    lights.lamp.penumbra = look.penumbra;
+    lights.floor = look.floor;
+    climate.rebase();
+    applyLight();
+  }
+  setVenue('salon');
 
   const clock = new THREE.Clock();
   const tickers = [];
@@ -269,7 +316,7 @@ export function createWorld(container, { signal } = {}) {
   }
 
   return {
-    THREE, scene, camera, renderer, chairs: lights.chairs, onTick: (f) => tickers.push(f), fit, RoundedBoxGeometry, signal,
+    THREE, scene, camera, renderer, chairs, onTick: (f) => tickers.push(f), fit, RoundedBoxGeometry, signal,
     setView: (m) => { mode = m; announce(); },
     // where the camera is heading: { pos, target, fov } of the view in use
     viewTarget: () => { const v = current(); return { pos: v.pos, target: v.target, fov: v.fov || FOV }; },
@@ -279,8 +326,11 @@ export function createWorld(container, { signal } = {}) {
       fit();
     },
     forceView: (m) => { forced = m; announce(); },
-    // 'cielo', 'mar' or 'fuego' around the table (null: the parlour)
+    // 'cielo', 'mar' or 'fuego' around the table (null: the venue)
     setClimate: climate.set,
+    // where the table stands: 'salon' or 'auto' (VENUES)
+    setVenue,
+    venue: () => venue,
     onView: (f) => { viewListeners.push(f); f(announced || mode); },
     addOverlay: (s2, c2) => overlays.push([s2, c2]),
     // lab: a { pos, target } that overrides every view (null: back to normal)
@@ -408,9 +458,10 @@ function woodTexture(base, dark, light) {
 
 // One side of a picture-frame style border: a trapezoid (inner edge `inner`
 // long, outer edge 2 * width longer) extruded to `height`, centred on its
-// own origin, with the outside along +z and a small rounded edge. The wood
-// grain runs along the rail, so it changes direction at every mitre.
-function mitredRail(inner, width, height) {
+// own origin, with the outside along +z and a rounded edge (`bevel` wide,
+// in `segments` steps). The wood grain runs along the rail, so it changes
+// direction at every mitre.
+function mitredRail(inner, width, height, bevel = 0.07, segments = 2) {
   const a = inner / 2;
   const b = inner / 2 + width;
   const shape = new THREE.Shape([
@@ -419,7 +470,6 @@ function mitredRail(inner, width, height) {
     new THREE.Vector2(b, width / 2),
     new THREE.Vector2(-b, width / 2),
   ]);
-  const bevel = 0.07;
   const L = 2 * b;
   // u along the rail, v across it (top) or up its sides
   const uvs = {
@@ -439,7 +489,7 @@ function mitredRail(inner, width, height) {
     bevelThickness: bevel,
     bevelSize: bevel,
     bevelOffset: -bevel,
-    bevelSegments: 2,
+    bevelSegments: segments,
     UVGenerator: uvs,
   });
   // shape y -> world z, extrusion -> height, centred like the old box
@@ -484,38 +534,22 @@ function addParlour(group) {
     leg.position.set(x * (TABLE / 2 - 0.5), -11, z * (TABLE / 2 - 0.5));
     group.add(leg);
   }
-  // chairs around the table, only their backs catch the lamp light
-  const chairMat = new THREE.MeshStandardMaterial({ color: 0x55504a, roughness: 0.6 });
-  const chairs = [];
-  for (let i = 0; i < 4; i++) {
-    const chair = new THREE.Group();
-    for (let k = -1.5; k <= 1.5; k++) {
-      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.9, 12, 0.6), chairMat);
-      slat.position.set(k * 2.3, 2, 0);
-      chair.add(slat);
-    }
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(9.5, 1.1, 0.8), chairMat);
-    rail.position.y = 8.2;
-    chair.add(rail);
-    const a = (i * Math.PI) / 2;
-    chair.position.set(Math.sin(a) * (TABLE / 2 + 8), -3, Math.cos(a) * (TABLE / 2 + 8));
-    chair.rotation.y = a;
-    if (i === 0) chair.visible = false; // the player's own chair would block the view
-    group.add(chair);
-    chairs.push(chair);
-  }
   // floor and a far wall to swallow the light
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: 0x1a140f, roughness: 0.9 }));
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -20;
   floor.receiveShadow = true;
   group.add(floor);
+  return { floor };
+}
 
-  // one warm, weak lamp over the table, fading out softly towards the edges
-  // intensities come from tuning.js (see applyLight)
+// The light over the table, the same in every venue (setVenue gives it the
+// venue's colours): one lamp straight above, fading out softly towards the
+// edges, and some fill. Intensities come from tuning.js (see applyLight).
+function addLamp(scene) {
   const hemi = new THREE.HemisphereLight(0xffdcb0, 0x0a0806, 0);
   const ambient = new THREE.AmbientLight(0xffe6c8, 0);
-  group.add(hemi, ambient);
+  scene.add(hemi, ambient);
   const lamp = new THREE.SpotLight(0xffd9a6, 0, 90, Math.PI / 4.2, 0.75, 1.6);
   lamp.position.set(0, 34, 4);
   lamp.target.position.set(0, 0, 0);
@@ -525,6 +559,276 @@ function addParlour(group) {
   lamp.shadow.normalBias = 0;
   lamp.shadow.camera.near = 12;
   lamp.shadow.camera.far = 60;
-  group.add(lamp, lamp.target);
-  return { lamp, hemi, ambient, chairs, floor };
+  scene.add(lamp, lamp.target);
+  return { lamp, hemi, ambient, floor: null };
+}
+
+// The chairs round the table, one model per venue (setVenue shows the
+// venue's). characters.js moves them back when somebody sits at the table.
+function addChairs(scene) {
+  // the parlour's: only their backs catch the lamp light
+  const chairMat = new THREE.MeshStandardMaterial({ color: 0x55504a, roughness: 0.6 });
+  // candy-coloured shells, white cushions
+  const shells = [0x29c8ff, 0xff4fc3, 0x8ce83a, 0x9a6bff];
+  const cushions = [0xf4f6ff, 0xf4f6ff, 0xf4f6ff, 0xf4f6ff];
+  const chrome = chromeMaterial();
+  const chairs = [];
+  for (let i = 0; i < 4; i++) {
+    const chair = new THREE.Group();
+    const wood = new THREE.Group();
+    for (let k = -1.5; k <= 1.5; k++) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.9, 12, 0.6), chairMat);
+      slat.position.set(k * 2.3, 2, 0);
+      wood.add(slat);
+    }
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(9.5, 1.1, 0.8), chairMat);
+    rail.position.y = 8.2;
+    wood.add(rail);
+    chair.add(wood);
+    // the lounge's: an egg chair, a glossy shell of candy-coloured plastic
+    // open towards the table round a white cushion, on a chrome stem
+    const egg = new THREE.Group();
+    const shellGeo = new THREE.SphereGeometry(4.7, 40, 24, 0, Math.PI, 0.12, Math.PI * 0.72);
+    const shell = new THREE.Mesh(shellGeo, new THREE.MeshPhysicalMaterial({ color: shells[i], roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.06, side: THREE.FrontSide }));
+    const cushion = new THREE.Mesh(shellGeo, new THREE.MeshPhysicalMaterial({ color: cushions[i], roughness: 0.55, sheen: 1, sheenColor: 0xffffff, side: THREE.BackSide }));
+    cushion.scale.setScalar(0.97);
+    shell.position.y = cushion.position.y = 2.2;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.55, 14, 24), chrome);
+    stem.position.y = -8.6;
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(3, 3.3, 0.5, 48), chrome);
+    foot.position.y = -16.75;
+    egg.add(shell, cushion, stem, foot);
+    egg.position.z = 1.2;
+    chair.add(egg);
+    chair.userData.models = { salon: wood, auto: egg };
+    const a = (i * Math.PI) / 2;
+    chair.position.set(Math.sin(a) * (TABLE / 2 + 8), -3, Math.cos(a) * (TABLE / 2 + 8));
+    chair.rotation.y = a;
+    if (i === 0) chair.visible = false; // the player's own chair would block the view
+    scene.add(chair);
+    chairs.push(chair);
+  }
+  return chairs;
+}
+
+// Polished chrome: white metal, a mirror of the room (the lounge's
+// panorama gives it its bands of light).
+function chromeMaterial(roughness = 0.07) {
+  return new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness });
+}
+
+// The lounge's panorama (equirectangular, horizon in the middle): a night
+// of deep navy overhead turning electric blue and violet towards a bright
+// line on the horizon, cyan just under it and dark below; tall light
+// panels round the room, a ring of light overhead, soft cyan and magenta
+// glows and a few four-pointed sparkles. It is the background and,
+// blurred, every reflection (what makes the chrome look like chrome).
+function loungePanorama() {
+  const c = document.createElement('canvas');
+  c.width = 2048;
+  c.height = 1024;
+  const g = c.getContext('2d');
+  const sky = g.createLinearGradient(0, 0, 0, 1024);
+  for (const [at, col] of [[0, '#04051a'], [0.16, '#0c1250'], [0.32, '#2337b8'], [0.43, '#6b52f0'], [0.48, '#c4b2ff'], [0.5, '#ffffff'], [0.515, '#a6f1ff'], [0.56, '#2a3fae'], [0.7, '#141a5c'], [1, '#05061a']]) sky.addColorStop(at, col);
+  g.fillStyle = sky;
+  g.fillRect(0, 0, 2048, 1024);
+  g.globalCompositeOperation = 'lighter';
+  // soft glows on the horizon
+  const glow = (x, y, r, col) => {
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, col);
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grad;
+    g.fillRect(x - r, y - r, 2 * r, 2 * r);
+  };
+  for (let k = 0; k < 6; k++) glow(170 + k * 341, 480, 260, k % 2 ? 'rgba(255,90,210,.45)' : 'rgba(60,230,255,.45)');
+  // sparkles in the dark overhead
+  for (const [x, y, r] of [[300, 150, 26], [820, 210, 18], [1180, 120, 30], [1600, 190, 22], [1900, 260, 16], [560, 300, 14]]) {
+    glow(x, y, r * 1.6, 'rgba(200,230,255,.6)');
+    g.fillStyle = 'rgba(255,255,255,.95)';
+    g.fillRect(x - r, y - 1.5, 2 * r, 3);
+    g.fillRect(x - 1.5, y - r, 3, 2 * r);
+  }
+  // the light panels: a bright core in a halo, from high on the wall to the floor
+  for (let k = 0; k < 10; k++) {
+    const x = (k + 0.5) * 204.8;
+    for (const [w, a] of [[46, 0.12], [22, 0.25], [8, 0.9]]) {
+      g.fillStyle = `rgba(255,255,255,${a})`;
+      g.fillRect(x - w / 2, 250, w, 260);
+    }
+    // and their reflections on the glossy floor
+    g.fillStyle = 'rgba(255,255,255,.18)';
+    g.fillRect(x - 8, 515, 16, 90);
+  }
+  // the ring of light overhead
+  for (const [h, a] of [[34, 0.18], [12, 0.5], [4, 1]]) {
+    g.fillStyle = `rgba(255,255,255,${a})`;
+    g.fillRect(0, 92 - h / 2, 2048, h);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  return tex;
+}
+
+// The automatic table's top: frosted acrylic, with a clear round window
+// over the machine's tub (WINDOW: its radius), a thin ring printed round
+// the window, a fine halftone all over and a sparkle in each corner. White
+// with alpha: the material tints it.
+const WINDOW = 9.35;
+function frostTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 1024;
+  const g = c.getContext('2d');
+  const px = 1024 / TABLE;
+  const grad = g.createRadialGradient(512, 512, 0, 512, 512, 740);
+  const at = (r) => Math.min(1, (r * px) / 740);
+  grad.addColorStop(0, 'rgba(255,255,255,.3)');
+  grad.addColorStop(at(WINDOW - 0.25), 'rgba(255,255,255,.34)');
+  grad.addColorStop(at(WINDOW + 0.35), 'rgba(255,255,255,.93)');
+  grad.addColorStop(1, 'rgba(255,255,255,.97)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 1024, 1024);
+  // a fine halftone all over, so the eye finds the surface
+  g.fillStyle = 'rgba(255,255,255,1)';
+  for (let y = px / 4; y < 1024; y += px / 2) {
+    for (let x = px / 4; x < 1024; x += px / 2) {
+      g.beginPath();
+      g.arc(x, y, 1.3, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  g.strokeStyle = 'rgba(255,255,255,1)';
+  g.lineWidth = 3;
+  g.beginPath();
+  g.arc(512, 512, WINDOW * px, 0, Math.PI * 2);
+  g.stroke();
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.arc(512, 512, (WINDOW + 0.3) * px, 0, Math.PI * 2);
+  g.stroke();
+  // a four-pointed sparkle
+  g.fillStyle = 'rgba(255,255,255,1)';
+  for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const x = 512 + sx * 12.6 * px;
+    const y = 512 + sy * 12.6 * px;
+    const r = 0.9 * px;
+    g.beginPath();
+    g.moveTo(x, y - r);
+    g.quadraticCurveTo(x, y, x + r, y);
+    g.quadraticCurveTo(x, y, x, y + r);
+    g.quadraticCurveTo(x, y, x - r, y);
+    g.quadraticCurveTo(x, y, x, y - r);
+    g.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+// A square grid of thin lines on a flat colour (the lounge's floor tiles,
+// the cabinet's floor under the top).
+function gridTexture(base, line, cells, width = 2) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 512;
+  const g = c.getContext('2d');
+  g.fillStyle = base;
+  g.fillRect(0, 0, 512, 512);
+  g.strokeStyle = line;
+  g.lineWidth = width;
+  for (let k = 0; k <= cells; k++) {
+    const p = (k * 512) / cells;
+    g.beginPath();
+    g.moveTo(p, 0);
+    g.lineTo(p, 512);
+    g.moveTo(0, p);
+    g.lineTo(512, p);
+    g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+// The Y2K lounge and its automatic table: a cabinet of pearly white plastic
+// under chrome rails, with a neon line round it, and a see-through top
+// over the machine (automatic.js puts the machine in it). A glossy floor of
+// white tiles with an iridescent round rug under the table.
+function addLounge(group) {
+  const R = 1.3;
+  const OUTER = TABLE + 2 * R;
+  const pearl = new THREE.MeshPhysicalMaterial({ color: 0xf1f3fa, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.12, iridescence: 0.35, iridescenceIOR: 1.6 });
+  const chrome = chromeMaterial();
+  // the top: one panel of acrylic tinted ice blue, frosted but for the
+  // window over the machine (no shadow of its own, so the lamp lights the
+  // machine through it)
+  const top = new THREE.Mesh(
+    new THREE.PlaneGeometry(TABLE, TABLE).rotateX(-Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: 0xa6e2ff, map: frostTexture(), transparent: true, opacity: 0.9, roughness: 0.1, metalness: 0, depthWrite: false }),
+  );
+  top.receiveShadow = true;
+  top.renderOrder = -1; // under everything see-through that lies on it
+  group.add(top);
+  // chrome rails, rounded like a bumper, mitred at the corners
+  const railGeo = mitredRail(TABLE, R, 1.3, 0.48, 6);
+  for (let i = 0; i < 4; i++) {
+    const rail = new THREE.Mesh(railGeo, chrome);
+    const a = (i * Math.PI) / 2;
+    rail.position.set(Math.sin(a) * (TABLE / 2 + R / 2), 0.05, Math.cos(a) * (TABLE / 2 + R / 2));
+    rail.rotation.y = a;
+    rail.castShadow = true;
+    rail.receiveShadow = true;
+    group.add(rail);
+  }
+  // the cabinet: hollow under the top (its floor is where the machine
+  // stands), closed below
+  const wallH = -AUTO.floor - 0.2;
+  for (const [w, d, x, z] of [[OUTER, R, 0, (TABLE + R) / 2], [OUTER, R, 0, -(TABLE + R) / 2], [R, TABLE, (TABLE + R) / 2, 0], [R, TABLE, -(TABLE + R) / 2, 0]]) {
+    const side = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, d), pearl);
+    side.position.set(x, AUTO.floor + wallH / 2, z);
+    side.receiveShadow = true;
+    group.add(side);
+  }
+  const inside = gridTexture('#1d2546', '#2c8fc4', 8);
+  inside.repeat.set(4, 4);
+  const bed = new THREE.Mesh(new THREE.PlaneGeometry(TABLE, TABLE).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: inside, roughness: 0.55, metalness: 0.5 }));
+  bed.position.y = AUTO.floor;
+  bed.receiveShadow = true;
+  group.add(bed);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(OUTER, 16.6, OUTER), pearl);
+  body.position.y = AUTO.floor - 8.3;
+  group.add(body);
+  // a neon line under the rails and a chrome plinth on the floor
+  const neon = new THREE.Mesh(new THREE.BoxGeometry(OUTER + 0.08, 0.22, OUTER + 0.08), new THREE.MeshBasicMaterial({ color: 0x7ff3ff, toneMapped: false }));
+  neon.position.y = AUTO.floor - 0.35;
+  group.add(neon);
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(OUTER + 0.6, 1.2, OUTER + 0.6), chrome);
+  plinth.position.y = -19.4;
+  group.add(plinth);
+  // the floor: glossy dark blue with a cyan grid, and a round rug
+  // shimmering from violet to aqua under the table, in a ring of neon
+  const tiles = gridTexture('#0b1036', '#35d9ff', 4, 3);
+  tiles.repeat.set(40, 40);
+  const ground = new THREE.Group();
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ map: tiles, roughness: 0.2, metalness: 0.1, emissive: 0xffffff, emissiveMap: tiles, emissiveIntensity: 0.25 }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -20;
+  floor.receiveShadow = true;
+  ground.add(floor);
+  const rug = new THREE.Mesh(
+    new THREE.CircleGeometry(30, 96).rotateX(-Math.PI / 2),
+    new THREE.MeshPhysicalMaterial({ color: 0x6b5cc8, roughness: 0.3, iridescence: 1, iridescenceIOR: 1.8, iridescenceThicknessRange: [200, 900] }),
+  );
+  rug.position.y = -19.97;
+  rug.receiveShadow = true;
+  ground.add(rug);
+  const ringLight = new THREE.Mesh(new THREE.TorusGeometry(30, 0.25, 8, 160).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7ff3ff, toneMapped: false }));
+  ringLight.position.y = -19.9;
+  ground.add(ringLight);
+  group.add(ground);
+  // (the climates fade the whole ground away)
+  return ground;
 }

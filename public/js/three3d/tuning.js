@@ -11,6 +11,9 @@ export const TUNING = {
   drawer: { speed: 7 },
   pay: { gravity: 60, flightMs: 650, gap: 90, bounce: 0.3, most: 12, restMs: 350, settleMs: 2200, absorbMs: 650, absorbGap: 45, afterMs: 600 },
   light: { exposure: 0.95, lamp: 820, hemi: 0.26, ambient: 0.08, environment: 0.35, handAmbient: 0.55, handKey: 1.7, people: 0.2 },
+  // the Y2K lounge with the automatic table (venue 'auto'); the hand and
+  // the characters keep the values of `light`
+  lounge: { exposure: 1, lamp: 900, hemi: 0.8, ambient: 0.2, environment: 1 },
 };
 
 // What each value is, for the lab's panel: [label, min, max, step]
@@ -84,6 +87,14 @@ export const TUNING_INFO = {
     handAmbient: ['Tu mano: ambiente', 0, 2, 0.01],
     handKey: ['Tu mano: luz principal', 0, 4, 0.01],
     people: ['Personajes: luz propia', 0, 1, 0.01],
+  },
+  lounge: {
+    _: 'Luz de la mesa automática (Y2K)',
+    exposure: ['Exposición general', 0.3, 2, 0.01],
+    lamp: ['Lámpara', 0, 3000, 10],
+    hemi: ['Luz de relleno', 0, 2, 0.01],
+    ambient: ['Luz ambiente', 0, 1, 0.01],
+    environment: ['Reflejos del entorno (cromo)', 0, 3, 0.01],
   },
 };
 

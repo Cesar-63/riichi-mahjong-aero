@@ -109,8 +109,9 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-// lights: the parlour's { lamp, hemi, floor }; fog: the scene's fog. Call
-// tick every frame after the lights get their tuned intensities.
+// lights: the venue's { lamp, hemi, floor } (world.js changes them with the
+// venue, and then calls rebase); fog: the scene's fog. Call tick every frame
+// after the lights get their tuned intensities.
 export function createClimate({ scene, lights, fog }) {
   const uniforms = { time: { value: 0 }, amount: { value: 0 }, kind: { value: 0 } };
   const dome = new THREE.Mesh(
@@ -129,14 +130,21 @@ export function createClimate({ scene, lights, fog }) {
   dome.visible = false;
   scene.add(dome);
 
-  const base = {
-    fog: fog.color.clone(),
-    sky: lights.hemi.color.clone(),
-    ground: lights.hemi.groundColor.clone(),
-    lamp: lights.lamp.color.clone(),
-  };
+  const base = { fog: new THREE.Color(), sky: new THREE.Color(), ground: new THREE.Color(), lamp: new THREE.Color() };
   const to = { fog: new THREE.Color(), sky: new THREE.Color(), ground: new THREE.Color(), lamp: new THREE.Color() };
-  const floorMat = lights.floor.material;
+  let floor = null;
+  // the floor (and what lies on it) fading out: a amount gone, 0..1
+  const fade = (root, a) => root.traverse((o) => {
+    const m = o.material;
+    if (!m) return;
+    m.userData.solid ||= { transparent: m.transparent, opacity: m.opacity };
+    const see = m.userData.solid.transparent || a > 0;
+    if (m.transparent !== see) {
+      m.transparent = see;
+      m.needsUpdate = true;
+    }
+    m.opacity = m.userData.solid.opacity * (1 - a);
+  });
 
   let wanted = null; // the climate asked for
   let shown = null; // the one on the dome
@@ -145,6 +153,19 @@ export function createClimate({ scene, lights, fog }) {
   return {
     set(kind) {
       wanted = CLIMATES[kind] ? kind : null;
+    },
+    // the venue changed: its colours are the ones to go back to, and its
+    // floor the one that goes with the room (the old one is left whole)
+    rebase() {
+      base.fog.copy(fog.color);
+      base.sky.copy(lights.hemi.color);
+      base.ground.copy(lights.hemi.groundColor);
+      base.lamp.copy(lights.lamp.color);
+      if (floor && floor !== lights.floor) {
+        fade(floor, 0);
+        floor.visible = true;
+      }
+      floor = lights.floor;
     },
     tick(dt, t) {
       const goal = wanted && wanted === shown ? 1 : 0;
@@ -161,13 +182,9 @@ export function createClimate({ scene, lights, fog }) {
       uniforms.time.value = t;
       uniforms.amount.value = a;
       dome.visible = a > 0;
-      // the parlour's floor goes with the room
-      if (floorMat.transparent !== a > 0) {
-        floorMat.transparent = a > 0;
-        floorMat.needsUpdate = true;
-      }
-      floorMat.opacity = 1 - a;
-      lights.floor.visible = a < 1;
+      // the venue's floor goes with the room
+      fade(floor, a);
+      floor.visible = a < 1;
       fog.color.copy(base.fog);
       lights.hemi.color.copy(base.sky);
       lights.hemi.groundColor.copy(base.ground);

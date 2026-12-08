@@ -17,6 +17,8 @@
 //                             such as "Transmisión: esquina")
 //   --sin-registro            the broadcast view without the play-by-play
 //   --sin-cinematica          without the riichi cinematic (#108)
+//   --lugar auto              where the table stands: salon or auto (the
+//                             automatic table); by default the scene's own
 //   --sin-avisos              without the big calls (¡Riichi!, ¡Ron!…); the
 //                             guides never have them
 //   --desde 0 --hasta <ms>    a part of the scene
@@ -51,6 +53,7 @@ const o = {
   log: !flag('sin-registro'),
   callouts: !flag('sin-avisos'),
   cinema: !flag('sin-cinematica'),
+  venue: opt('lugar', ''),
   from: Number(opt('desde', 0)),
   to: opt('hasta', null),
   out: resolve(opt('salida', 'capturas')),
@@ -94,7 +97,7 @@ try {
     await mkdir(o.out, { recursive: true });
     const cam = o.camera.replace(/[^\p{L}\d]+/gu, '-').toLowerCase();
     for (const pass of o.passes) {
-      const length = await page.evaluate((x) => window.labCapture.load(x), { scene: o.scene, camera: o.camera, hand: o.hand, people: o.people, broadcast: o.broadcast, log: o.log, callouts: o.callouts, cinema: o.cinema, pass });
+      const length = await page.evaluate((x) => window.labCapture.load(x), { scene: o.scene, camera: o.camera, hand: o.hand, people: o.people, broadcast: o.broadcast, log: o.log, callouts: o.callouts, cinema: o.cinema, venue: o.venue, pass });
       const end = Math.min(length, o.to === null ? length : Number(o.to));
       const step = 1000 / o.fps;
       const name = `${o.scene}-${cam}-${pass}`;

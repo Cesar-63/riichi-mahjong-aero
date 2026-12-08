@@ -53,6 +53,15 @@ const TILE_SETS = {
 const tilesLabel = (t) => `${TILE_SETS[t][0]}${TILE_SETS[t][1] ? ` · ${TILE_SETS[t][1]}` : ''}`;
 const tilesButtons = (current) => Object.entries(TILE_SETS).map(([id, [name, note]]) =>
   `<button type="button" class="chalk-opt" data-tiles="${id}" aria-pressed="${id === current}">${name}${note ? ` <small>${note}</small>` : ''}</button>`).join('');
+// Where the table stands (server/handler.js VENUES): the parlour, or the
+// automatic table in a Y2K lounge (only the look)
+const VENUES = {
+  salon: ['Salón', ''],
+  auto: ['Mesa automática', 'Y2K'],
+};
+const venueLabel = (t) => `${VENUES[t][0]}${VENUES[t][1] ? ` · ${VENUES[t][1]}` : ''}`;
+const venueButtons = (current) => Object.entries(VENUES).map(([id, [name, note]]) =>
+  `<button type="button" class="chalk-opt" data-venue="${id}" aria-pressed="${id === current}">${name}${note ? ` <small>${note}</small>` : ''}</button>`).join('');
 const timingLabel = (t) => `${TIMINGS[t][0]}${TIMINGS[t][1] ? ` · ${TIMINGS[t][1]}` : ''}`;
 const timingButtons = (current) => Object.entries(TIMINGS).map(([id, [name, secs]]) =>
   `<button type="button" class="chalk-opt" data-timing="${id}" aria-pressed="${id === current}">${name}${secs ? ` <small>${secs}</small>` : ''}</button>`).join('');
@@ -78,6 +87,7 @@ const state = {
   timing: TIMINGS[store.get('mj.timing')] ? store.get('mj.timing') : 'normal',
   wall: WALLS[store.get('mj.wall')] ? store.get('mj.wall') : 'normal',
   tiles: TILE_SETS[store.get('mj.tiles')] ? store.get('mj.tiles') : 'normal',
+  venue: VENUES[store.get('mj.venue')] ? store.get('mj.venue') : 'salon',
   blood: BLOOD_OPTIONS[store.get('mj.blood')] ? store.get('mj.blood') : 'none',
   // modo garito (cheats-ui.js): only for practice games
   cheats: CHEAT_OPTIONS[store.get('mj.cheats')] ? store.get('mj.cheats') : 'none',
@@ -175,6 +185,10 @@ function showRoomTiming(data, host) {
   setIfChanged($('#w-tiles'), host
     ? `<span>Fichas:</span>${tilesButtons(ts)}`
     : `<span>Fichas: <b>${tilesLabel(ts)}</b></span>`);
+  const vn = VENUES[data.venue] ? data.venue : 'salon';
+  setIfChanged($('#w-venue'), host
+    ? `<span>Lugar:</span>${venueButtons(vn)}`
+    : `<span>Lugar: <b>${venueLabel(vn)}</b></span>`);
   const bl = BLOOD_OPTIONS[data.blood] ? data.blood : 'none';
   setIfChanged($('#w-blood'), host
     ? `<span>Sangre:</span>${bloodButtons(bl)}`
@@ -937,7 +951,7 @@ $('#join').addEventListener('click', async () => {
   store.set('mj.room', room);
   if (!practice) $('#room').value = room;
   state.lastHb = 0;
-  await api('join', { name, mode, levels: botLevels(), timing: state.timing, wall: state.wall, tiles: state.tiles, blood: state.blood, cheats: practice ? state.cheats : 'none', relay: state.relay, character: state.character });
+  await api('join', { name, mode, levels: botLevels(), timing: state.timing, wall: state.wall, tiles: state.tiles, venue: state.venue, blood: state.blood, cheats: practice ? state.cheats : 'none', relay: state.relay, character: state.character });
   pollLoop();
 });
 
@@ -1244,6 +1258,23 @@ $('#w-tiles').addEventListener('click', (e) => {
   if (b && b.getAttribute('aria-pressed') !== 'true') api('tiles', { tiles: b.dataset.tiles });
 });
 showTiles();
+
+// Where the table stands: sent like the tiles; in the waiting room the host changes it.
+function showVenue() {
+  setIfChanged($('#venue-opts'), venueButtons(state.venue));
+}
+$('#venue-opts').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-venue]');
+  if (!b) return;
+  state.venue = b.dataset.venue;
+  store.set('mj.venue', state.venue);
+  showVenue();
+});
+$('#w-venue').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-venue]');
+  if (b && b.getAttribute('aria-pressed') !== 'true') api('venue', { venue: b.dataset.venue });
+});
+showVenue();
 
 // The blood duel: sent like the tiles; in the waiting room the host changes it.
 function showBlood() {
@@ -1564,7 +1595,7 @@ initReports({
       caption: reportCaption(screen),
       mode: state.mode,
       version: state.version,
-      options: { timing: state.timing, wall: state.wall, tiles: state.tiles, blood: state.blood, cheats: state.cheats, botLevels: state.botLevels, character: state.character },
+      options: { timing: state.timing, wall: state.wall, tiles: state.tiles, venue: state.venue, blood: state.blood, cheats: state.cheats, botLevels: state.botLevels, character: state.character },
       ui: state.ui,
       view: state.view,
       lobby: state.lastData && !state.lastData.game ? state.lastData : null,

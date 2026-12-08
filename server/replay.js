@@ -37,6 +37,7 @@ export function tableView(g, seat, players, rules = {}) {
   v.timing = rules.timing || 'normal';
   v.wallMode = rules.wall || 'normal';
   v.tiles = rules.tiles || 'normal';
+  v.venue = rules.venue === 'auto' ? 'auto' : 'salon';
   v.bloodMode = rules.blood || 'none';
   v.cheatsMode = rules.cheats || 'none';
   v.broadcast = { hands: [0, 1, 2, 3].map((i) => g.handOf(i)) };
@@ -56,6 +57,7 @@ export function handSteps(rec, seat, players, rules) {
     onStart(g) {
       const v = tableView(g, seat, players, rules);
       v.intro = { left: 8000, total: 8000 };
+      v.handMs = 0;
       steps.push({ at: 0, view: v, act: null, comment: null, mjai: g.s.k.mjai.length });
       t = INTRO_MS;
     },
@@ -63,7 +65,10 @@ export function handSteps(rec, seat, players, rules) {
       const comment = analyzeMove(before, act, g.s);
       // a pass that leaves the call window open changes nothing on the table
       if (act.a.type === 'pass' && g.s.phase === 'response' && !comment) return;
-      steps.push({ at: t, view: tableView(g, seat, players, rules), act: { seat: act.seat, type: act.a.type }, comment, mjai: g.s.k.mjai.length });
+      // (the replay's own time since the deal: the automatic table's machine)
+      const view = tableView(g, seat, players, rules);
+      view.handMs = t;
+      steps.push({ at: t, view, act: { seat: act.seat, type: act.a.type }, comment, mjai: g.s.k.mjai.length });
       t += g.s.phase === 'result' ? RESULT_MS : GAP[act.a.type] ?? 900;
     },
   });

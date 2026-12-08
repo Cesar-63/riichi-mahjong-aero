@@ -52,6 +52,8 @@ function start() {
   table.setPass(pass);
   // the riichi cinematic (#108); the calls shouted over the table wait
   table.setCinema($('#lab-cinema').checked);
+  // where the table stands: the scene's own, or one forced here
+  table.setVenue($('#lab-venue').value || null);
   table.onCinema((on) => stage.classList.toggle('cinema', on));
   // the broadcast view (#87): everybody at the table and every hand open
   table.setBroadcast(broadcastOn());
@@ -297,6 +299,11 @@ $('#lab-cinema').addEventListener('change', (e) => {
   if (table) table.setCinema(e.target.checked);
 });
 $('#lab-cinema').checked = store.get('lab.cinema') !== '0';
+$('#lab-venue').addEventListener('change', (e) => {
+  store.set('lab.venue', e.target.value);
+  if (table) table.setVenue(e.target.value || null);
+});
+$('#lab-venue').value = store.get('lab.venue') || '';
 $('#lab-copycam').addEventListener('click', () => copy(cam ? `posición ${fmt(camPos(cam))}, mira a ${fmt(cam.target)}` : 'cámara del juego'));
 
 let drag = null;
@@ -433,7 +440,7 @@ if (new URLSearchParams(location.search).has('captura')) {
     scenes: () => scenes.map((s) => ({ id: s.id, name: s.name, length: s.length })),
     cameras: () => PRESETS.map(([name]) => name),
     // { scene, camera (a preset's name or { pos, target }), hand, people,
-    // callouts, pass }; resolves with the scene's length once all is loaded
+    // callouts, pass, venue }; resolves with the scene's length once all is loaded
     async load(o) {
       setPaused(true);
       const preset = PRESETS.find(([name]) => name === o.camera);
@@ -446,6 +453,7 @@ if (new URLSearchParams(location.search).has('captura')) {
       $('#lab-broadcast').checked = !!o.broadcast;
       $('#lab-playlog').checked = o.log !== false;
       $('#lab-cinema').checked = o.cinema !== false;
+      $('#lab-venue').value = o.venue || '';
       pass = o.pass || 'color';
       // the guides go without the calls: they are added later from the color take
       document.body.classList.toggle('no-callouts', o.callouts === false || pass !== 'color');

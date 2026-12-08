@@ -573,6 +573,35 @@ test('washizu tiles: the opener picks them, the host can change them, and every 
   assert.equal(usual.tiles, 'normal');
 });
 
+test('venue: the opener picks it, the host can change it without unreadying anybody, and the views say how long the hand has run', async () => {
+  globalThis.__mjStore = new Map();
+  const store = createStore({});
+  let now = 74_000_000;
+  const call = async (body, room = 've1') => (await handle({ room, ...body }, store, now)).body;
+  assert.equal((await call({ op: 'join', token: tokens[0], name: 'P0', mode: 'teams', venue: 'auto' })).venue, 'auto');
+  assert.equal((await call({ op: 'join', token: tokens[1], name: 'P1', mode: 'teams', venue: 'salon' })).venue, 'auto', 'a later player does not change it');
+  await call({ op: 'team', token: tokens[1], team: 'S' });
+  await call({ op: 'ready', token: tokens[1], ready: true });
+  assert.ok((await call({ op: 'venue', token: tokens[1], venue: 'salon' })).error, 'only the host');
+  assert.ok((await call({ op: 'venue', token: tokens[0], venue: 'playa' })).error, 'unknown venue');
+  const changed = await call({ op: 'venue', token: tokens[0], venue: 'salon' });
+  assert.equal(changed.venue, 'salon');
+  assert.equal(changed.queue[1].ready, true, 'only the look: nobody has to get ready again');
+  await call({ op: 'venue', token: tokens[0], venue: 'auto' });
+  const filled = await call({ op: 'fill', token: tokens[0] });
+  assert.ok(!filled.error, filled.error);
+  const first = (await call({ op: 'poll', token: tokens[0] })).game;
+  assert.equal(first.venue, 'auto');
+  assert.equal(first.handMs, 0, 'the hand has just started');
+  assert.ok(first.intro);
+  now += 25_000;
+  const later = (await call({ op: 'poll', token: tokens[0] })).game;
+  assert.equal(later.handMs, 25_000);
+  assert.equal(later.intro, null);
+  // a room opened without asking plays in the parlour
+  assert.equal((await call({ op: 'join', token: tokens[2], name: 'P2', hb: true }, 've2')).venue, 'salon');
+});
+
 test('blood duel: the opener picks it, the host can change it, and the game bleeds at its rate', async () => {
   globalThis.__mjStore = new Map();
   const store = createStore({});

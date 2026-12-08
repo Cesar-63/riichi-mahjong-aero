@@ -66,7 +66,11 @@ function recorder(seat = 0) {
   return {
     steps,
     add(g, gap = 700) {
-      steps.push({ at, view: view(g, seat) });
+      const v = view(g, seat);
+      // as if the hand had started (and its deal been played) just before
+      // the scene: the automatic table's machine is half a minute from done
+      v.handMs = 30000 + at;
+      steps.push({ at, view: v });
       at += gap;
     },
     get end() {
@@ -82,6 +86,7 @@ const scenes = [];
   const g = Game.create(NAMES, {}, seeded(7));
   const v = view(g);
   v.intro = { left: 8000, total: 8000 };
+  v.handMs = 0;
   scenes.push({ id: 'intro', name: 'Inicio de mano', note: 'Revolver, armar y empujar los muros, dados y reparto (8 s).', steps: [{ at: 0, view: v }], length: 9000 });
 }
 
@@ -560,6 +565,38 @@ function coinScene(lands) {
     add(swapped ? 3600 : 800);
   }
   scenes.push({ id: 'tozai-relay', name: 'Tōzai: el relevo', note: 'Modo Tōzai, relevo cada 3 descartes. Miras desde la banca la mano de tu pareja mientras juega Beto (nota abajo: "En la banca"). Primero cambia el asiento de enfrente ("Entra Bot 5"); al tercer descarte de Beto entras tú: "¡Te toca!", tu personaje se sienta y la mano es tuya. Después cambia el de tu derecha.', steps, length: at + 800, cast: ['tatsuo', 'momo', 'genzo', 'kaito'] });
+}
+
+// ------------------------------------------------------ automatic table
+// (venue 'auto'): the walls rise out of the lifts, the other set pours
+// into the machine under the see-through top and is shuffled for a minute
+{
+  const g = Game.create(NAMES, {}, seeded(11));
+  const steps = [];
+  const v = view(g);
+  v.venue = 'auto';
+  v.intro = { left: 8000, total: 8000 };
+  v.handMs = 0;
+  steps.push({ at: 0, view: v });
+  // then everybody draws and discards until the wall runs out (78 s)
+  let at = 9000;
+  while (g.s.phase !== 'result') {
+    tsumogiri(g, g.s.k.turn);
+    passAll(g);
+    const w = view(g);
+    w.venue = 'auto';
+    w.handMs = at;
+    steps.push({ at, view: w });
+    at += 1000;
+  }
+  scenes.push({ id: 'auto-minute', name: 'Mesa automática: el minuto de revuelto', note: 'Mesa automática (Y2K): los muros suben desde la mesa mientras las fichas del otro juego caen al centro de la máquina; bajo la tapa traslúcida se revuelven un minuto entero (bloques opacos, sin cara) y después las compuertas las llevan a los ascensores. Todos descartan lo que roban hasta el empate (78 s).', steps, length: at + 2000 });
+}
+{
+  // the same table, a hand over in a few seconds: the shuffle is cut short
+  const rec = myTsumo();
+  const steps = rec.steps.map((s) => ({ ...s, view: { ...s.view, venue: 'auto', handMs: s.at } }));
+  steps[0].view.intro = null;
+  scenes.push({ id: 'auto-short', name: 'Mesa automática: mano corta', note: 'Mesa automática (Y2K): ganas por tsumo a los pocos segundos de empezar la mano, así que la máquina deja de revolver y llena los ascensores antes del minuto.', steps, length: rec.end });
 }
 
 mkdirSync(new URL('../public/lab/', import.meta.url), { recursive: true });

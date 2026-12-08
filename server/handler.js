@@ -55,6 +55,12 @@ const tilesId = (id) => (TILE_SETS.includes(id) ? id : 'normal');
 // (1000 points = 10 cc) or 'akagi' (100 cc): see engine/game.js.
 export { BLOOD_MODES };
 const bloodId = (id) => (BLOOD_MODES.includes(id) ? id : 'none');
+// Where the table stands, chosen per room like the tiles: 'salon' (the
+// Tetsuya parlour) or 'auto' (an automatic table in a Y2K lounge, whose
+// machine shuffles the other set under a see-through top). Only the look:
+// the rules are the same.
+export const VENUES = ['salon', 'auto'];
+const venueId = (id) => (VENUES.includes(id) ? id : 'salon');
 // The back room (modo garito, shared/cheats.js): tricks and accusations.
 // Only in practice for now: with polling, a gesture would reach some
 // players later than others and the accusation window would not be fair
@@ -88,7 +94,7 @@ const keys = (code) => ({
 
 function newRoom(code) {
   // mode: 'classic' (ranked, 4 individual players) or 'teams' (2 vs 2); set by whoever opens the room
-  return { code, version: 0, status: 'lobby', mode: null, timing: 'normal', wall: 'normal', tiles: 'normal', blood: 'none', cheats: 'none', relayEvery: 6, queue: [], seats: null, game: null, clock: null, deadline: null, recordId: null };
+  return { code, version: 0, status: 'lobby', mode: null, timing: 'normal', wall: 'normal', tiles: 'normal', venue: 'salon', blood: 'none', cheats: 'none', relayEvery: 6, queue: [], seats: null, game: null, clock: null, deadline: null, recordId: null };
 }
 
 function cleanName(n) {
@@ -135,7 +141,7 @@ async function route(body, store, now, op, code, token, k) {
     return { status: 200, body: await watchView(room, store, token, body, now) };
   }
 
-  if (['join', 'leave', 'act', 'abandon', 'team', 'ready', 'start', 'fill', 'request', 'timing', 'wall', 'tiles', 'blood', 'relay', 'character', 'duelist'].includes(op)) {
+  if (['join', 'leave', 'act', 'abandon', 'team', 'ready', 'start', 'fill', 'request', 'timing', 'wall', 'tiles', 'venue', 'blood', 'relay', 'character', 'duelist'].includes(op)) {
     let error = null;
     const r = await withRoom(store, code, now, (room, seen) => {
       try {
@@ -238,6 +244,7 @@ function recordMeta(room, now) {
       timing: timingId(room.timing),
       wall: wallId(room.wall),
       tiles: tilesId(room.tiles),
+      venue: venueId(room.venue),
       blood: bloodId(room.blood),
       cheats: cheatsId(room.cheats),
       config: s.config,
@@ -282,6 +289,7 @@ function apply(room, op, token, body, now, seen) {
       room.timing = timingId(body.timing);
       room.wall = wallId(body.wall);
       room.tiles = tilesId(body.tiles);
+      room.venue = venueId(body.venue);
       room.blood = mode === 'tozai' ? 'none' : bloodId(body.blood);
       room.cheats = mode === 'tozai' ? 'none' : cheatsId(body.cheats);
       room.relayEvery = relayId(body.relay);
@@ -302,6 +310,7 @@ function apply(room, op, token, body, now, seen) {
       room.timing = timingId(body.timing);
       room.wall = wallId(body.wall);
       room.tiles = tilesId(body.tiles);
+      room.venue = venueId(body.venue);
       // (Tōzai plays without the blood duel: whose blood, with two to a seat?)
       room.blood = mode === 'tozai' ? 'none' : bloodId(body.blood);
       room.relayEvery = relayId(body.relay);
@@ -422,6 +431,16 @@ function apply(room, op, token, body, now, seen) {
     if (tilesId(room.tiles) === body.tiles) return false;
     room.tiles = body.tiles;
     for (const q of room.queue) if ('ready' in q) q.ready = false;
+    return true;
+  }
+  if (op === 'venue') {
+    // The host picks where the table stands, as with the tiles. It is only
+    // the look, so nobody has to say they are ready again.
+    if (room.status !== 'lobby') return false;
+    if (!room.queue.length || room.queue[0].token !== token) throw new Error('Solo el anfitrión puede cambiar el lugar');
+    if (!VENUES.includes(body.venue)) throw new Error('Lugar desconocido');
+    if (venueId(room.venue) === body.venue) return false;
+    room.venue = body.venue;
     return true;
   }
   if (op === 'blood') {
@@ -845,6 +864,7 @@ function viewFor(room, token, seen, now) {
       timing: timingId(room.timing),
       wall: wallId(room.wall),
       tiles: tilesId(room.tiles),
+      venue: venueId(room.venue),
       blood: bloodId(room.blood),
       relayEvery: relayId(room.relayEvery),
       size: roomSize(room.mode),
@@ -923,6 +943,7 @@ function viewFor(room, token, seen, now) {
   view.timing = timingId(room.timing);
   view.wallMode = wallId(room.wall);
   view.tiles = tilesId(room.tiles);
+  view.venue = venueId(room.venue);
   view.bloodMode = bloodId(room.blood);
   view.cheatsMode = cheatsId(room.cheats);
   view.clock = dec
@@ -937,6 +958,9 @@ function viewFor(room, token, seen, now) {
     : null;
   const introLeft = (room.clock && room.clock.introUntil || 0) - now;
   view.intro = introLeft > 0 ? { left: introLeft, total: TIMING.introMs } : null;
+  // how long ago this hand started (the automatic table's machine shuffles
+  // for its first minute, also for somebody who comes in halfway)
+  view.handMs = room.clock && room.clock.introUntil ? now - (room.clock.introUntil - TIMING.introMs) : null;
   const cinemaLeft = (room.clock && room.clock.cinemaUntil || 0) - now;
   view.cinema = cinemaLeft > 0 ? { left: cinemaLeft, total: room.clock.cinemaTotal || TIMING.cinemaMs } : null;
   return { ...base, game: view };

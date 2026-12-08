@@ -46,6 +46,11 @@ servidor. Es una prueba de concepto comunitaria y sin fines de lucro.
    - **Fichas** (Normales, o **Washizu · tres de cada cuatro, de vidrio**:
      ver [Modo Washizu](#modo-washizu)): se elige igual que el muro, y el
      anfitrión puede cambiarlas en la sala de espera.
+   - **Lugar** (el **Salón** de siempre, o la **Mesa automática · Y2K**: ver
+     [Ambientación: mesa automática](#ambientación-mesa-automática-y2k)): solo
+     cambia el aspecto, no las reglas. Se elige igual que las fichas y el
+     anfitrión puede cambiarlo en la sala de espera sin quitarle el "listo" a
+     nadie.
    - **Sangre** (Sin sangre, **Washizu original · 1000 puntos = 10 cc** o
      **Apuesta de Akagi · 1000 puntos = 100 cc**: ver
      [Modo duelo de sangre](#modo-duelo-de-sangre)): se elige igual que las
@@ -621,6 +626,45 @@ Pantallas:
 La ambientación Frutiger Aero y la vista 2.5D se quitaron; siguen en el
 historial del repositorio (último commit con ambas: `b9c1116`).
 
+## Ambientación: mesa automática (Y2K)
+
+La opción **Lugar** cambia el salón por una sala de estética Y2K: suelo de
+cuadrícula de neón, cielo azul eléctrico y violeta con paneles de luz y
+destellos, una alfombra tornasolada con un anillo de neón y sillas huevo de
+plástico de colores sobre un pie cromado. La mesa es una mesa automática:
+bordes cromados (cortados en diagonal en las esquinas), mueble blanco perla
+con una franja de neón y una tapa traslúcida, esmerilada con una trama de
+puntos y con una ventana clara en el centro.
+
+Bajo la ventana está la máquina, que revuelve el otro juego de fichas (como
+las mesas automáticas de verdad, que tienen dos): un disco que gira con
+nervaduras y luces, una pared redonda con cuatro compuertas y, bajo cada
+muro, un ascensor. Esas fichas son bloques opacos, negros y grises, con las
+proporciones de una ficha pero sin ningún dibujo: no se puede saber cuál es
+cuál.
+
+- **Al empezar la mano**, las fichas de la mano anterior caen por el centro
+  de la máquina y el disco las revuelve: las arrastra, la pendiente del
+  centro las empuja hacia afuera, rebotan en la pared y chocan entre sí, y
+  el disco cambia de sentido cada 5 a 9 s. Es una simulación física
+  pequeña (`public/js/three3d/autoshuffle.js`).
+- **Revuelve un minuto entero** desde el comienzo de la mano, salvo que la
+  mano termine antes (un ron o un tsumo rápido): en ese momento para.
+- **Después**, las compuertas se abren y cada una lleva las fichas, de a
+  una, a su ascensor (unos 20 s). Mientras la mano sigue, todo eso pasa bajo
+  la tapa, debajo de los descartes.
+- **En la mano siguiente**, los muros ya armados suben desde los ascensores,
+  uno tras otro empezando por el del oya, en lugar de revolver y armar a
+  mano (ver [Animación de inicio de cada mano](#animación-de-inicio-de-cada-mano));
+  los dados y el reparto siguen igual.
+
+El servidor manda en cada vista cuánto lleva la mano (`handMs`), así quien
+entra a mitad de la mano o mira una repetición ve la máquina en el momento
+que corresponde. En el modo Washizu la mesa automática también trae el
+agujero. La interfaz (el papel y la madera de la franja y los menús) es la
+misma del salón. La luz se afina en el laboratorio (**Luz de la mesa
+automática (Y2K)**), y la mesa en `public/js/three3d/automatic.js`.
+
 ## Vista 3D
 
 Hecha con [three.js](https://threejs.org) (0.170, MIT, incluido en
@@ -795,6 +839,10 @@ las 136 fichas y la mesa vista entera:
    indicador de dora.
 
 Quien se conecta a mitad de la pausa ve la animación acortada.
+
+En la [mesa automática](#ambientación-mesa-automática-y2k) los pasos 1 y 2
+los hace la máquina: los muros suben ya armados desde la mesa, y las fichas
+de la mano anterior se revuelven debajo de la tapa mientras se juega.
 
 La mesa 3D dibuja la "vista" que envía el servidor (`public/js/three3d/`).
 
@@ -1163,7 +1211,9 @@ mesa 3D real para mirar las animaciones de cerca y afinarlas:
   con una alucinación de cada tipo, 1600 cc al borde, un ron que te quita
   sangre con su cinemática, la moneda y la muerte), y **Tōzai: el relevo**
   (miras desde la banca, cambia el asiento de enfrente con su aviso y
-  después entras tú: "¡Te toca!"). Salen de
+  después entras tú: "¡Te toca!"), y la **mesa automática** (el minuto de
+  revuelto, con una mano que llega al empate y las compuertas abriéndose al
+  minuto, y una mano corta, con un tsumo a los pocos segundos). Salen de
   `public/lab/scenarios.json`, que arma `npm run lab:scenarios` con el motor
   del juego (manos y muros preparados, siempre iguales).
 - **Partida de exhibición**: las 13 manos de la partida entre bots elegida
@@ -1182,6 +1232,8 @@ mesa 3D real para mirar las animaciones de cerca y afinarlas:
   tu mano, el centro, cada rival, la esquina de tus llamadas) y cámara libre:
   botón derecho para girar, Mayús + arrastre para mover, rueda para acercar.
   Se puede ocultar tu mano de frente.
+- **Lugar**: el de la escena, el salón o la mesa automática, para ver
+  cualquier escena en los dos lugares.
 - **Cajón de puntos**: ábrelo con cualquier puntaje para ver cómo quedan los
   palitos.
 - **Personajes en la mesa**: los mismos del juego (ver
@@ -1219,7 +1271,8 @@ mesa 3D real para mirar las animaciones de cerca y afinarlas:
   sombras) y `profundidad` (blanco cerca, negro lejos), sin los avisos de
   llamada. `--rivales` graba con los personajes en la mesa, y
   `--transmision` en la vista de transmisión, con su registro de jugadas
-  (`--sin-registro` lo quita), por ejemplo
+  (`--sin-registro` lo quita); `--lugar auto` o `--lugar salon` elige el
+  lugar, por ejemplo
   `npm run lab:capture -- --escena p600-08 --camara "Transmisión: esquina" --transmision`.
   `npm run lab:capture -- --lista` muestra escenas y cámaras; las
   opciones están al principio de `scripts/lab-capture.mjs` y el plan en
@@ -1267,7 +1320,7 @@ public/js/shared/        Modelo de fichas, lista de personajes, niveles de la ra
 public/js/blood-ui.js    Duelo de sangre en pantalla: opción, medidor, moneda, efectos
 public/js/cheats-ui.js   Modo garito en pantalla: opción, bandeja de mañas, acusación, selector de la oruga
 public/js/relay-ui.js    Modo Tōzai en pantalla: relevo en las placas, la papeleta y el aviso al cambiar
-public/js/three3d/       Mesa 3D (three.js); tuning.js: velocidades, tiempos y luz; climate.js: climas de la racha; hallucinate.js: alucinaciones del duelo de sangre; bloodmachine.js: sus máquinas de sangre; gestures.js: gestos de las mañas del garito; payments.js: pago con palitos (física); sticks.js: palitos del cajón y quién le paga a quién
+public/js/three3d/       Mesa 3D (three.js); tuning.js: velocidades, tiempos y luz; climate.js: climas de la racha; hallucinate.js: alucinaciones del duelo de sangre; bloodmachine.js: sus máquinas de sangre; gestures.js: gestos de las mañas del garito; payments.js: pago con palitos (física); sticks.js: palitos del cajón y quién le paga a quién; automatic.js: la máquina de la mesa automática y autoshuffle.js: su simulación (revolver un minuto, compuertas)
 public/repeticion.html   Ver partidas: repetición y espectador en vivo (js/replay.js)
 public/js/report.js      El letrero de reportes: pantallazo, estado del cliente, errores y la hoja
 public/reportes.html     Lectura de los reportes (js/reports-admin.js), con REPORTS_KEY

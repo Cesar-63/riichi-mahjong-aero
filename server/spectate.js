@@ -26,7 +26,7 @@ const playersOf = (room) => room.seats.map((p) => ({
   character: characterId(p.character),
 }));
 
-const rulesOf = (room) => ({ timing: room.timing, wall: room.wall, tiles: room.tiles, blood: room.blood, cheats: room.cheats });
+const rulesOf = (room) => ({ timing: room.timing, wall: room.wall, tiles: room.tiles, venue: room.venue, blood: room.blood, cheats: room.cheats });
 
 // The hand being played at `cutoff`: the room's own, or one already saved.
 async function handAt(room, store, cutoff) {
@@ -79,6 +79,7 @@ export async function watchView(room, store, token, body, now, delay = SPECTATOR
   // the deal's animation, at the start of a hand
   const intoHand = cutoff - rec.t0;
   if (applied === 0 && intoHand < 8000) view.intro = { left: 8000 - intoHand, total: 8000 };
+  view.handMs = intoHand;
   return {
     ...base,
     watch: {

@@ -13,9 +13,46 @@
 // The tiles start on a grid within `start` of the middle; `ring` may confine
 // them to a ring and `panel` keep a square clear (0: none).
 
+// Contacts between equal rectangles of half extents ex by ez lying on the
+// table ({ x, z, yaw }), shared with the automatic table's machine
+// (autoshuffle.js): axes(t) gives a rectangle's local x and z axes,
+// support(axes, nx, nz) its reach along a unit direction, and
+// separate(a, axesA, b, axesB) the shortest push [x, z, depth] that takes
+// b out of a (null if they do not touch).
+export function rectangles(ex, ez) {
+  const reach = Math.hypot(ex, ez);
+  const axes = (t) => {
+    const c = Math.cos(t.yaw);
+    const s = Math.sin(t.yaw);
+    return [c, -s, s, c]; // local x axis (ux, uz), local z axis (vx, vz)
+  };
+  const support = (ax, nx, nz) => ex * Math.abs(ax[0] * nx + ax[1] * nz) + ez * Math.abs(ax[2] * nx + ax[3] * nz);
+  function separate(a, ax, b, bx) {
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    if (dx * dx + dz * dz > 4 * reach * reach) return null;
+    let best = Infinity;
+    let nx = 0;
+    let nz = 0;
+    for (const [px, pz] of [[ax[0], ax[1]], [ax[2], ax[3]], [bx[0], bx[1]], [bx[2], bx[3]]]) {
+      const d = dx * px + dz * pz;
+      const ov = support(ax, px, pz) + support(bx, px, pz) - Math.abs(d);
+      if (ov <= 0) return null;
+      if (ov < best) {
+        best = ov;
+        nx = d < 0 ? -px : px;
+        nz = d < 0 ? -pz : pz;
+      }
+    }
+    return [nx * best, nz * best, best];
+  }
+  return { reach, axes, support, separate };
+}
+
 export function createShuffle({ count, hw, hh, ring, square, panel, start = ring[1], gap = 0.05, rand = Math.random }) {
   const ex = hw + gap / 2; // collision half extents (with a little air between tiles)
   const ez = hh + gap / 2;
+  const { reach, axes, support, separate } = rectangles(ex, ez);
   // playing area: a ring (rIn..rOut) inside a square of half size `square`,
   // never on the centre panel (square of half size `panel`)
   let [rIn, rOut] = ring;
@@ -25,7 +62,6 @@ export function createShuffle({ count, hw, hh, ring, square, panel, start = ring
   const cells = [];
   const sx = 2 * ex + 0.12;
   const sz = 2 * ez + 0.12;
-  const reach = Math.hypot(ex, ez);
   const from = Math.min(start, rOut);
   for (let z = -from; z <= from; z += sz) {
     for (let x = -from; x <= from; x += sx) {
@@ -70,35 +106,6 @@ export function createShuffle({ count, hw, hh, ring, square, panel, start = ring
     t.vz += Math.sin(a) * s;
     t.w += (rand() - 0.5) * s * 0.9;
   };
-
-  const axes = (t) => {
-    const c = Math.cos(t.yaw);
-    const s = Math.sin(t.yaw);
-    return [c, -s, s, c]; // local x axis (ux, uz), local z axis (vx, vz)
-  };
-  // reach of a rectangle along a unit direction
-  const support = (ax, nx, nz) => ex * Math.abs(ax[0] * nx + ax[1] * nz) + ez * Math.abs(ax[2] * nx + ax[3] * nz);
-
-  // minimum translation pushing b out of a: [x, z, depth], or null
-  function separate(a, ax, b, bx) {
-    const dx = b.x - a.x;
-    const dz = b.z - a.z;
-    if (dx * dx + dz * dz > 4 * reach * reach) return null;
-    let best = Infinity;
-    let nx = 0;
-    let nz = 0;
-    for (const [px, pz] of [[ax[0], ax[1]], [ax[2], ax[3]], [bx[0], bx[1]], [bx[2], bx[3]]]) {
-      const d = dx * px + dz * pz;
-      const ov = support(ax, px, pz) + support(bx, px, pz) - Math.abs(d);
-      if (ov <= 0) return null;
-      if (ov < best) {
-        best = ov;
-        nx = d < 0 ? -px : px;
-        nz = d < 0 ? -pz : pz;
-      }
-    }
-    return [nx * best, nz * best, best];
-  }
 
   // the centre panel, a square of half size `panel`
   function separatePanel(t, ax) {

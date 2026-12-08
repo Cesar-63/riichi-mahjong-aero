@@ -8,6 +8,7 @@ import { createWorld, TABLE, FOV } from './world.js';
 import { createCharacters } from './characters.js';
 import { createTileKit, W, H, D, GAP } from './tiles3d.js';
 import { createShuffle } from './shuffle.js';
+import { createAutoMachine } from './automatic.js';
 import { createHand3D } from './hand3d.js';
 import { createHallucinations } from './hallucinate.js';
 import { createBloodMachines } from './bloodmachine.js';
@@ -73,6 +74,28 @@ export function createTable3D(container, { onPick, signal } = {}) {
     world.setSeated(on);
   }
   showPeople(false);
+
+  // ---------------------------------------------------------------- venue
+  // Where the table stands (view.venue, world.js): the parlour, or the
+  // automatic table, whose machine shuffles the other set of tiles under
+  // its see-through top (automatic.js) and whose walls rise out of a lift
+  // under each of them. The lab may force one (setVenue).
+  const wallX0 = fx(12) - (STACKS - 1) * GAP;
+  const wallZ = fzo(82) + H / 2;
+  const machine = createAutoMachine({
+    scene,
+    // where a wall stands, in its owner's frame, with a little room round it
+    strip: { x0: wallX0 - 0.25, x1: wallX0 + STACKS * PITCH - GAP + 0.25, z0: wallZ - H / 2 - 0.2, z1: wallZ + H / 2 + 0.2 },
+  });
+  world.onTick((dt) => machine.tick(dt));
+  let venue = 'salon';
+  let venueForced = null;
+  function applyVenue(v) {
+    venue = venueForced || (v && v.venue === 'auto' ? 'auto' : 'salon');
+    world.setVenue(venue);
+    machine.setVisible(venue === 'auto');
+  }
+  applyVenue(null);
 
   // ---------------------------------------------------------------- assets
   const kit = createTileKit(renderer);
@@ -305,8 +328,9 @@ export function createTable3D(container, { onPick, signal } = {}) {
     hole.visible = false;
     scene.add(hole);
   }
-  // a tile down in the hole, out of sight under the felt
-  const holePose = () => ({ p: new THREE.Vector3(0, -H, 0), q: qLocal.down.clone() });
+  // a tile down in the hole, out of sight under the felt (or under the
+  // automatic table's machine, which its see-through top lets you see)
+  const holePose = () => ({ p: new THREE.Vector3(0, venue === 'auto' ? machine.under() : -H, 0), q: qLocal.down.clone() });
   // where dora indicator i lies in the tray, face up and facing me
   const doraPose = (i) => place(0, (i - 2) * PITCH, D / 2, TRAY.z, 'up');
   // A standing glass tile shows what it is on the felt: right in front of
@@ -1719,6 +1743,11 @@ export function createTable3D(container, { onPick, signal } = {}) {
   // built.
   const PILE = { start: 10.5, open: 14.8, closed: 10.8, squeeze: [0.3, 0.3875] };
   const PRE_OUT = 1.2; // the rows are laid out this far outside their final place (still on the felt)
+  // The automatic table builds the walls itself: instead of the shuffle and
+  // the building, every wall rises out of its lift, the dealer's first and
+  // the others just after (fractions of the intro, as PHASES; done before
+  // the dice), from deep enough to be out of sight.
+  const RISE = { from: 0.12, to: 0.42, step: 0.045, depth: 2 * D + 0.3 };
   const ROW_GAP = H + 0.1; // the near row lies this far nearer its player than the far one
   const buildStart = (t) => PHASES.build[0] + t.order * 0.09;
   let intro = null;
@@ -1944,6 +1973,8 @@ export function createTable3D(container, { onPick, signal } = {}) {
     if (v.wall && v.wall.lastDraw) ui.lastDraw3d = v.wall.lastDraw.n;
     const rnd = (a, b) => a + Math.random() * (b - a);
     const pile = createShuffle({ count: 136, hw: W / 2, hh: H / 2, ring: [0, 40], start: PILE.start, square: PILE.open, panel: 0 });
+    // the automatic table: the walls rise (Washizu has none: the hole as always)
+    const rising = venue === 'auto' && !isWashizu(v);
     syncRestDice({ ...v, wall: null });
     syncDeposits({ ...v, phase: 'end' });
     introFlipped = v.dora[0];
@@ -1967,11 +1998,13 @@ export function createTable3D(container, { onPick, signal } = {}) {
       // two flat rows: the bottom tiles of the wall in the far row, the top
       // ones in the near row (towards the player), later lifted onto them
       const row = final.p.clone().setY(D / 2).addScaledVector(out, top ? ROW_GAP : 0);
+      const lift = (ownerRel - rel(v.dealer) + 4) % 4;
       tiles.push({
         obj,
         slot,
         isDora,
         top,
+        rise: [RISE.from + lift * RISE.step, RISE.to + lift * RISE.step],
         sim: pile.tiles[slot],
         pre: { p: row.clone().addScaledVector(out, PRE_OUT), q: final.q },
         row: { p: row, q: final.q },
@@ -2035,7 +2068,7 @@ export function createTable3D(container, { onPick, signal } = {}) {
       };
     });
     world.forceView('overview');
-    intro = { t0: performance.now() - (total - v.intro.left), total, tiles, dice, pile, myDealt: -1, v, ui, washizu };
+    intro = { t0: performance.now() - (total - v.intro.left), total, tiles, dice, pile, myDealt: -1, v, ui, washizu, rising };
     hand.layout(v, ui, 0);
     introListener({ active: true, myTiles: 0 });
   }
@@ -2045,7 +2078,7 @@ export function createTable3D(container, { onPick, signal } = {}) {
     const p = Math.min(1, (performance.now() - intro.t0) / intro.total);
     const tmpQ = new THREE.Quaternion();
     let myTiles = 0;
-    if (p < PHASES.push[0]) {
+    if (p < PHASES.push[0] && !intro.rising) {
       const q = clamp01(span(p, PILE.squeeze));
       intro.pile.setArea({ square: PILE.open - q * (PILE.open - PILE.closed) });
       for (const t of intro.tiles) t.sim.active = p < buildStart(t);
@@ -2063,10 +2096,21 @@ export function createTable3D(container, { onPick, signal } = {}) {
         if (t.deal.mine && u >= 1) myTiles++;
         continue;
       }
-      if (p < buildStart(t)) {
+      if (p < buildStart(t) && !intro.rising) {
         // shuffling: lying face down where the simulation put it
         o.position.set(t.sim.x, D / 2, t.sim.z);
         o.quaternion.copy(qLocal.down).premultiply(tmpQ.setFromAxisAngle(Y_AXIS, t.sim.yaw));
+        continue;
+      }
+      if (intro.rising) {
+        // up out of the lift, then (dora) turning face up
+        o.position.copy(t.final.p);
+        o.position.y -= RISE.depth * (1 - ease(span(p, t.rise)));
+        o.quaternion.copy(t.final.q);
+        if (t.isDora && p > PHASES.flip[0]) {
+          t.flip ||= makePath(t.final, { p: t.final.p.clone().setY(D * 1.5), q: t.final.q.clone().multiply(tmpQ.setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI)) });
+          poseAt(t.flip, clamp01(span(p, PHASES.flip)) * t.flip.total, o);
+        }
         continue;
       }
       if (intro.washizu) {
@@ -2166,6 +2210,8 @@ export function createTable3D(container, { onPick, signal } = {}) {
   return {
     update(v, ui) {
       relOf = (abs) => (abs - v.seat + 4) % 4;
+      applyVenue(v);
+      machine.follow(v);
       // (#112) what each one had lost before the hand's payment
       if (v.blood && v.phase !== 'result') bloodSeen = { key: resultKey(v), lost: v.blood.lost.slice() };
       machines.update(v, relOf);
@@ -2277,6 +2323,12 @@ export function createTable3D(container, { onPick, signal } = {}) {
     setCharacters(on) {
       showPeople(!!on);
       if (lastView) seatCharacters(lastView[0]);
+    },
+    // lab: where the table stands ('salon' or 'auto'; null: as the view says)
+    setVenue(id) {
+      venueForced = id || null;
+      applyVenue(lastView && lastView[0]);
+      if (lastView) machine.follow(lastView[0]);
     },
     // stop drawing while the game screen is hidden, and start again (#72)
     setActive: world.setActive,
