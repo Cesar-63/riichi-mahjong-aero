@@ -643,11 +643,14 @@ muro, un ascensor. Esas fichas son bloques opacos, negros y grises, con las
 proporciones de una ficha pero sin ningún dibujo: no se puede saber cuál es
 cuál.
 
-- **Al empezar la mano**, las fichas de la mano anterior caen por el centro
-  de la máquina y el disco las revuelve: las arrastra, la pendiente del
-  centro las empuja hacia afuera, rebotan en la pared y chocan entre sí, y
-  el disco cambia de sentido cada 5 a 9 s. Es una simulación física
-  pequeña (`public/js/three3d/autoshuffle.js`).
+- **Al empezar la mano**, la consola del centro sube sobre su columna y
+  abre el hueco que hay a su alrededor. Las fichas de la mano anterior
+  (manos, descartes, muros y llamadas) se tumban, se empujan hacia el hueco
+  (las de afuera pasan por encima de los muros) y caen a la máquina. Allí
+  el disco las revuelve: las arrastra, la pendiente del centro las empuja
+  hacia afuera, rebotan en la pared y chocan entre sí, y el disco cambia de
+  sentido cada 5 a 9 s. Es una simulación física pequeña
+  (`public/js/three3d/autoshuffle.js`).
 - **Revuelve un minuto entero** desde el comienzo de la mano, salvo que la
   mano termine antes (un ron o un tsumo rápido): en ese momento para.
 - **Después**, las compuertas se abren y cada una lleva las fichas, de a
@@ -655,13 +658,34 @@ cuál.
   la tapa, debajo de los descartes.
 - **En la mano siguiente**, los muros ya armados suben desde los ascensores,
   uno tras otro empezando por el del oya, en lugar de revolver y armar a
-  mano (ver [Animación de inicio de cada mano](#animación-de-inicio-de-cada-mano));
-  los dados y el reparto siguen igual.
+  mano (ver [Animación de inicio de cada mano](#animación-de-inicio-de-cada-mano)).
+  Después el oya aprieta el botón de los dados, que saltan y giran dentro
+  de la cúpula de la consola, y el reparto sigue igual.
+
+Como las mesas automáticas japonesas de ahora, la mesa trae sus
+instrumentos (`public/js/three3d/autopanel.js`):
+
+- **La consola del centro**: un cuadrado de vidrio oscuro con marco cromado.
+  Alrededor de la cúpula de los dados está el **compás**: de cada lado, frente
+  al jugador que se sienta ahí, su viento (東南西北), con el 東 del oya en rojo
+  y una flecha hacia él. Debajo, su **puntaje** en dígitos de LCD, la
+  **lámpara de oya** (親) encendida frente al oya y la marca de **起家** (quien
+  repartió primero) frente a él. Junto al viento, la ronda (por ejemplo
+  東2局), los honba (本場) y los depósitos de riichi (供託).
+- **Los dados en la cúpula**: quedan en la cúpula transparente del centro
+  toda la mano, mostrando la tirada, hasta que el oya siguiente los vuelve a
+  tirar.
+- **La botonera de cada asiento**, junto a la baranda, a la izquierda de
+  cada jugador: el botón de los dados (naranja), un botón celeste y la
+  lámpara 親, que se enciende en el asiento del oya. El botón de los dados
+  del oya se hunde y destella cuando tira.
+- **Los depósitos de riichi** que nadie ganó esperan a la derecha del oya,
+  junto a los palitos de honba, porque el centro es de la consola.
 
 El servidor manda en cada vista cuánto lleva la mano (`handMs`), así quien
 entra a mitad de la mano o mira una repetición ve la máquina en el momento
-que corresponde. En el modo Washizu la mesa automática también trae el
-agujero. La interfaz (el papel y la madera de la franja y los menús) es la
+que corresponde. En el modo Washizu la mesa automática trae el agujero en
+lugar de la consola, y los dados quedan a la derecha del oya. La interfaz (el papel y la madera de la franja y los menús) es la
 misma del salón. La luz se afina en el laboratorio (**Luz de la mesa
 automática (Y2K)**), y la mesa en `public/js/three3d/automatic.js`.
 
@@ -841,8 +865,10 @@ las 136 fichas y la mesa vista entera:
 Quien se conecta a mitad de la pausa ve la animación acortada.
 
 En la [mesa automática](#ambientación-mesa-automática-y2k) los pasos 1 y 2
-los hace la máquina: los muros suben ya armados desde la mesa, y las fichas
-de la mano anterior se revuelven debajo de la tapa mientras se juega.
+los hace la máquina: las fichas de la mano anterior se van por el hueco del
+centro, los muros suben ya armados desde la mesa, y aquellas fichas se
+revuelven debajo de la tapa mientras se juega. En el paso 3 el oya aprieta
+su botón y los dados saltan dentro de la cúpula del centro, donde se quedan.
 
 La mesa 3D dibuja la "vista" que envía el servidor (`public/js/three3d/`).
 
@@ -1213,7 +1239,9 @@ mesa 3D real para mirar las animaciones de cerca y afinarlas:
   (miras desde la banca, cambia el asiento de enfrente con su aviso y
   después entras tú: "¡Te toca!"), y la **mesa automática** (el minuto de
   revuelto, con una mano que llega al empate y las compuertas abriéndose al
-  minuto, y una mano corta, con un tsumo a los pocos segundos). Salen de
+  minuto; una mano corta, con un tsumo a los pocos segundos; y de una mano a
+  la otra, con la consola subiendo, las fichas yéndose por el hueco y los
+  dados en la cúpula). Salen de
   `public/lab/scenarios.json`, que arma `npm run lab:scenarios` con el motor
   del juego (manos y muros preparados, siempre iguales).
 - **Partida de exhibición**: las 13 manos de la partida entre bots elegida
@@ -1320,7 +1348,7 @@ public/js/shared/        Modelo de fichas, lista de personajes, niveles de la ra
 public/js/blood-ui.js    Duelo de sangre en pantalla: opción, medidor, moneda, efectos
 public/js/cheats-ui.js   Modo garito en pantalla: opción, bandeja de mañas, acusación, selector de la oruga
 public/js/relay-ui.js    Modo Tōzai en pantalla: relevo en las placas, la papeleta y el aviso al cambiar
-public/js/three3d/       Mesa 3D (three.js); tuning.js: velocidades, tiempos y luz; climate.js: climas de la racha; hallucinate.js: alucinaciones del duelo de sangre; bloodmachine.js: sus máquinas de sangre; gestures.js: gestos de las mañas del garito; payments.js: pago con palitos (física); sticks.js: palitos del cajón y quién le paga a quién; automatic.js: la máquina de la mesa automática y autoshuffle.js: su simulación (revolver un minuto, compuertas)
+public/js/three3d/       Mesa 3D (three.js); tuning.js: velocidades, tiempos y luz; climate.js: climas de la racha; hallucinate.js: alucinaciones del duelo de sangre; bloodmachine.js: sus máquinas de sangre; gestures.js: gestos de las mañas del garito; payments.js: pago con palitos (física); sticks.js: palitos del cajón y quién le paga a quién; automatic.js: la máquina de la mesa automática, autoshuffle.js: su simulación (revolver un minuto, compuertas) y autopanel.js: la consola del centro, los dados en la cúpula y el hueco
 public/repeticion.html   Ver partidas: repetición y espectador en vivo (js/replay.js)
 public/js/report.js      El letrero de reportes: pantallazo, estado del cliente, errores y la hoja
 public/reportes.html     Lectura de los reportes (js/reports-admin.js), con REPORTS_KEY

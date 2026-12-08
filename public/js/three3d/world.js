@@ -689,10 +689,12 @@ function frostTexture() {
   grad.addColorStop(1, 'rgba(255,255,255,.97)');
   g.fillStyle = grad;
   g.fillRect(0, 0, 1024, 1024);
-  // a fine halftone all over, so the eye finds the surface
+  // a fine halftone, so the eye finds the surface; none over the window,
+  // where it would look like spots on the blank tiles in the machine
   g.fillStyle = 'rgba(255,255,255,1)';
   for (let y = px / 4; y < 1024; y += px / 2) {
     for (let x = px / 4; x < 1024; x += px / 2) {
+      if (Math.hypot(x - 512, y - 512) < (WINDOW + 0.2) * px) continue;
       g.beginPath();
       g.arc(x, y, 1.3, 0, Math.PI * 2);
       g.fill();

@@ -9,6 +9,7 @@ import { createCharacters } from './characters.js';
 import { createTileKit, W, H, D, GAP } from './tiles3d.js';
 import { createShuffle } from './shuffle.js';
 import { createAutoMachine } from './automatic.js';
+import { PANEL, domeHop, sweepPose } from './autopanel.js';
 import { createHand3D } from './hand3d.js';
 import { createHallucinations } from './hallucinate.js';
 import { createBloodMachines } from './bloodmachine.js';
@@ -79,7 +80,8 @@ export function createTable3D(container, { onPick, signal } = {}) {
   // Where the table stands (view.venue, world.js): the parlour, or the
   // automatic table, whose machine shuffles the other set of tiles under
   // its see-through top (automatic.js) and whose walls rise out of a lift
-  // under each of them. The lab may force one (setVenue).
+  // under each of them; in its middle, the console with the dice in a dome
+  // (autopanel.js). The lab may force one (setVenue).
   const wallX0 = fx(12) - (STACKS - 1) * GAP;
   const wallZ = fzo(82) + H / 2;
   const machine = createAutoMachine({
@@ -1747,7 +1749,26 @@ export function createTable3D(container, { onPick, signal } = {}) {
   // the building, every wall rises out of its lift, the dealer's first and
   // the others just after (fractions of the intro, as PHASES; done before
   // the dice), from deep enough to be out of sight.
-  const RISE = { from: 0.12, to: 0.42, step: 0.045, depth: 2 * D + 0.3 };
+  const RISE = { from: 0.19, to: 0.43, step: 0.04, depth: 2 * D + 0.3 };
+  // Before that, its console rises (up, then down again from down[0]) and
+  // the tiles of the hand that ended are pushed into the opening round it,
+  // the nearest first, each in a fraction each of the intro, all by to.
+  const SWEEP = { up: 0.03, to: 0.17, each: 0.075, down: [0.17, 0.21] };
+  function consoleLift(p) {
+    if (p < SWEEP.up) return ease(p / SWEEP.up);
+    if (p < SWEEP.down[0]) return 1;
+    return 1 - ease(span(p, SWEEP.down));
+  }
+  // a tile laid down flat, face down if it was standing
+  const FACE_N = new THREE.Vector3(0, 0, 1);
+  const DOWN = new THREE.Vector3(0, -1, 0);
+  function flatOf(q) {
+    const n = FACE_N.clone().applyQuaternion(q);
+    if (Math.abs(n.y) > 0.7) return q.clone();
+    return new THREE.Quaternion().setFromUnitVectors(n, DOWN).multiply(q);
+  }
+  // the dice are in the console's dome (the automatic table, but Washizu's hole)
+  const inDome = (v) => venue === 'auto' && !isWashizu(v);
   const ROW_GAP = H + 0.1; // the near row lies this far nearer its player than the far one
   const buildStart = (t) => PHASES.build[0] + t.order * 0.09;
   let intro = null;
@@ -1782,10 +1803,13 @@ export function createTable3D(container, { onPick, signal } = {}) {
   // at the dealer's right, clear of every pond, where they stay for the whole
   // hand to show who deals. The turn is fixed per hand so the thrown dice and the
   // resting ones match.
+  // The automatic table: under the dome in the middle of its console.
   function diceRest(v, i) {
     const dealerRel = (v.dealer - v.seat + 4) % 4;
     // side by side and squared with each other (a quarter turn keeps them so)
-    const local = new THREE.Vector3(5 + (i ? 1 : -1) * (DIE / 2 + 0.02), DIE / 2, 4.6);
+    const local = inDome(v)
+      ? new THREE.Vector3((i ? 1 : -1) * (DIE / 2 + 0.025), PANEL.height + DIE / 2, 0)
+      : new THREE.Vector3(5 + (i ? 1 : -1) * (DIE / 2 + 0.02), DIE / 2, 4.6);
     const up = DIE_NORMALS[DIE_FACES.indexOf(v.wall.dice[i])];
     const yaw = (((v.round * 7 + v.kyokuNum * 13 + v.honba * 5 + i * 3) % 4) * Math.PI) / 2;
     const q = qSeat[dealerRel].clone()
@@ -1812,13 +1836,15 @@ export function createTable3D(container, { onPick, signal } = {}) {
   // yet): their 1000 sticks wait in the middle of the table, side by side
   // and squared with my edge, three to a row and further rows on top, until
   // the next win takes them. This hand's riichi sticks stay in front of
-  // their players and are not counted here.
+  // their players and are not counted here. The automatic table has its
+  // console in the middle: there they wait at the dealer's right, where
+  // the dice would be, just short of the honba sticks.
   let deposits = { key: '', meshes: [] };
   function syncDeposits(v) {
     // a win takes the deposits: they stay on the table until it does (#98)
     if (isAgari(v) && deposits.meshes.length && deposits.key.startsWith(`${resultKey(v)}:`)) return;
     const n = carriedDeposits(v);
-    const key = n ? `${resultKey(v)}:${n}:${v.seat}:${isWashizu(v)}` : '';
+    const key = n ? `${resultKey(v)}:${n}:${v.seat}:${isWashizu(v)}:${inDome(v)}` : '';
     if (key === deposits.key) return;
     for (const m of deposits.meshes) scene.remove(m);
     deposits = { key, meshes: [] };
@@ -1830,6 +1856,13 @@ export function createTable3D(container, { onPick, signal } = {}) {
       // (Washizu: on the far side of the hole)
       m.position.set((row % 2 ? 0.12 : -0.08) * (row ? 1 : 0), 0.05 + row * 0.1, ((k % 3) - 1) * 0.46 + (row ? 0.23 : 0) - (isWashizu(v) ? 2 : 0));
       m.rotation.y = (row % 2 ? -0.05 : 0.04) * (row ? 1 : 0.5);
+      if (inDome(v)) {
+        const dealerRel = (v.dealer - v.seat + 4) % 4;
+        m.position.x += 4.6;
+        m.position.z += 4.6;
+        m.position.applyQuaternion(qSeat[dealerRel]);
+        m.quaternion.premultiply(qSeat[dealerRel]);
+      }
       scene.add(m);
       deposits.meshes.push(m);
     }
@@ -1837,7 +1870,7 @@ export function createTable3D(container, { onPick, signal } = {}) {
   let restDice = { key: '', meshes: [] };
   let introFlipped = null; // dora indicator the intro turned face up
   function syncRestDice(v) {
-    const key = v.wall && v.phase !== 'end' ? `${resultKey(v)}:${v.wall.dice.join('')}:${v.seat}` : '';
+    const key = v.wall && v.phase !== 'end' ? `${resultKey(v)}:${v.wall.dice.join('')}:${v.seat}:${inDome(v)}` : '';
     if (key === restDice.key) return;
     for (const m of restDice.meshes) scene.remove(m);
     restDice = { key, meshes: [] };
@@ -1948,7 +1981,7 @@ export function createTable3D(container, { onPick, signal } = {}) {
               apply(u) {
                 const d = loadedDie(u);
                 die.position.copy(p0);
-                die.position.y += d.lift;
+                die.position.y += d.lift * (inDome(v) ? 0.25 : 1);
                 die.quaternion.copy(q0).premultiply(tiltQ.setFromAxisAngle(along, d.turn * Math.PI * 2));
               },
               rest() {
@@ -1968,13 +2001,35 @@ export function createTable3D(container, { onPick, signal } = {}) {
     clearWin();
     const rel = (abs) => (abs - v.seat + 4) % 4;
     const total = v.intro.total;
+    // the automatic table: the walls rise (Washizu has none: the hole as always)
+    const rising = inDome(v);
+    // ... and the tiles of the previous hand go down the opening round its
+    // console, unless the intro is already past that
+    let sweep = [];
+    if (rising && total - v.intro.left < SWEEP.to * total) {
+      for (const [key, o] of objects) {
+        if (!o.obj.visible) continue;
+        objects.delete(key);
+        if (o.blob) {
+          scene.remove(o.blob);
+          o.blob.material.dispose();
+        }
+        sweep.push(o.obj);
+      }
+      const far = (o) => Math.hypot(o.position.x, o.position.z);
+      sweep.sort((a, b) => far(a) - far(b));
+      sweep = sweep.map((obj, i, all) => ({
+        obj, p0: obj.position.clone(), q0: obj.quaternion.clone(), flat: flatOf(obj.quaternion),
+        t0: (i / all.length) * (SWEEP.to - SWEEP.each),
+      }));
+    }
+    // the dice in the dome stay as they were until the dealer rolls
+    const domeBefore = rising ? restDice.meshes.filter((m) => m.geometry === dieGeo && Math.hypot(m.position.x, m.position.z) < PANEL.dome).map((m) => ({ p: m.position.clone(), q: m.quaternion.clone() })) : [];
     // drop what is on the table from the previous hand
     dropObjects();
     if (v.wall && v.wall.lastDraw) ui.lastDraw3d = v.wall.lastDraw.n;
     const rnd = (a, b) => a + Math.random() * (b - a);
     const pile = createShuffle({ count: 136, hw: W / 2, hh: H / 2, ring: [0, 40], start: PILE.start, square: PILE.open, panel: 0 });
-    // the automatic table: the walls rise (Washizu has none: the hole as always)
-    const rising = venue === 'auto' && !isWashizu(v);
     syncRestDice({ ...v, wall: null });
     syncDeposits({ ...v, phase: 'end' });
     introFlipped = v.dora[0];
@@ -2047,11 +2102,24 @@ export function createTable3D(container, { onPick, signal } = {}) {
     const aim = new THREE.Vector3(rnd(-2.2, 2.2), 0, rnd(-2, 1.5));
     const dir = aim.clone().sub(from0).setY(0).normalize();
     const side = new THREE.Vector3(-dir.z, 0, dir.x);
+    // (the automatic table: the dealer presses the button and they hop
+    // and spin in the dome)
+    const domeSeed = Math.random();
     const dice = v.wall.dice.map((value, i) => {
       const m = new THREE.Mesh(dieGeo, dieMats);
       m.castShadow = true;
       scene.add(m);
       const rest = diceRest(v, i);
+      if (rising) {
+        const any = new THREE.Quaternion().setFromAxisAngle(Y_AXIS, Math.floor(rnd(0, 4)) * Math.PI / 2)
+          .multiply(new THREE.Quaternion().setFromUnitVectors(DIE_NORMALS[Math.floor(rnd(0, 6))], Y_AXIS));
+        return {
+          m, rest, dome: true,
+          before: domeBefore[i] || { p: rest.p.clone(), q: any },
+          seed: domeSeed + i * 0.04,
+          axis: new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize(),
+        };
+      }
       const from = toWorld(from0.clone().addScaledVector(side, i ? 0.3 : -0.3));
       const land = toWorld(aim.clone()
         .addScaledVector(side, (i ? 0.55 : -0.55) + rnd(-0.2, 0.2))
@@ -2068,7 +2136,7 @@ export function createTable3D(container, { onPick, signal } = {}) {
       };
     });
     world.forceView('overview');
-    intro = { t0: performance.now() - (total - v.intro.left), total, tiles, dice, pile, myDealt: -1, v, ui, washizu, rising };
+    intro = { t0: performance.now() - (total - v.intro.left), total, tiles, dice, pile, myDealt: -1, v, ui, washizu, rising, sweep, pressed: false };
     hand.layout(v, ui, 0);
     introListener({ active: true, myTiles: 0 });
   }
@@ -2078,6 +2146,16 @@ export function createTable3D(container, { onPick, signal } = {}) {
     const p = Math.min(1, (performance.now() - intro.t0) / intro.total);
     const tmpQ = new THREE.Quaternion();
     let myTiles = 0;
+    // the automatic table: the console up, the last hand's tiles down the opening
+    const lifted = intro.rising ? consoleLift(p) : 0;
+    machine.lift(lifted);
+    for (const sw of intro.sweep) {
+      const at = sweepPose(sw.p0.x, sw.p0.y, sw.p0.z, (p - sw.t0) / SWEEP.each, { thick: D });
+      sw.obj.position.set(at.x, at.y, at.z);
+      sw.obj.quaternion.slerpQuaternions(sw.q0, sw.flat, at.flat);
+      sw.obj.visible = !at.gone;
+    }
+    if (intro.sweep.length && p >= SWEEP.to) dropSweep();
     if (p < PHASES.push[0] && !intro.rising) {
       const q = clamp01(span(p, PILE.squeeze));
       intro.pile.setArea({ square: PILE.open - q * (PILE.open - PILE.closed) });
@@ -2152,7 +2230,29 @@ export function createTable3D(container, { onPick, signal } = {}) {
       }
     }
     const diceU = clamp01(span(p, PHASES.dice));
+    if (intro.rising && !intro.pressed && p >= PHASES.dice[0]) {
+      intro.pressed = true;
+      machine.press((intro.v.dealer - intro.v.seat + 4) % 4);
+    }
     for (const d of intro.dice) {
+      if (d.dome) {
+        // in the dome: as they were (going up with the console), then the
+        // roll, then still
+        if (p < PHASES.dice[0]) {
+          d.m.position.copy(d.before.p);
+          d.m.position.y += lifted * PANEL.lift;
+          d.m.quaternion.copy(d.before.q);
+        } else {
+          const h = domeHop(diceU / DICE.landed, d.seed, { reach: 0.12, hop: 0.2, turns: 4 });
+          d.m.position.copy(d.rest.p);
+          d.m.position.x += h.dx;
+          d.m.position.y += h.dy;
+          d.m.position.z += h.dz;
+          d.m.quaternion.copy(d.rest.q).multiply(tmpQ.setFromAxisAngle(d.axis, h.spin * Math.PI * 2));
+        }
+        d.m.visible = true;
+        continue;
+      }
       d.m.visible = p >= PHASES.dice[0];
       if (diceU < DICE.landed) {
         // the throw: sliding to a stop with three bounces, each lower, and
@@ -2176,7 +2276,16 @@ export function createTable3D(container, { onPick, signal } = {}) {
     if (p >= 1) endIntro();
   }
 
+  function dropSweep() {
+    for (const sw of intro.sweep) {
+      scene.remove(sw.obj);
+      kit.dispose(sw.obj);
+    }
+    intro.sweep = [];
+  }
   function endIntro() {
+    dropSweep();
+    machine.lift(0);
     for (const t of intro.tiles) {
       scene.remove(t.obj);
       kit.dispose(t.obj);

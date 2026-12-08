@@ -241,9 +241,9 @@ export function createMachine({ count = 136, hw, hh, radius, gates, exit = radiu
     },
     // the tiles still to be seen: in the tub or on their way in or out
     inside: () => tiles.filter((t) => t.state !== 'out').length,
-    // A hand starts: the tiles pour in through the middle and the disc
-    // starts turning.
-    pour() {
+    // A hand starts: the tiles pour in through the middle (the first
+    // after delay seconds) and the disc starts turning.
+    pour(delay = 0) {
       mode = 'spin';
       dir = rand() < 0.5 ? 1 : -1;
       flipIn = nextFlip();
@@ -252,7 +252,7 @@ export function createMachine({ count = 136, hw, hh, radius, gates, exit = radiu
         const r = rand() * 0.8;
         const v = 1 + rand() * 2.5;
         Object.assign(t, {
-          state: 'wait', delay: i * POUR_GAP + rand() * 0.02, gate: -1,
+          state: 'wait', delay: delay + i * POUR_GAP + rand() * 0.02, gate: -1,
           x: Math.cos(a) * r, z: Math.sin(a) * r, y: FALL, vy: 0,
           vx: Math.cos(a) * v, vz: Math.sin(a) * v, yaw: rand() * Math.PI * 2, w: (rand() - 0.5) * 6,
         });

@@ -215,6 +215,7 @@ function riichiRonScene(config, seat = 0, drama = null, { scores = null, hold = 
   passAll(g);
   // the hand, the dora and then the payment with sticks (#98)
   rec.add(g, hold);
+  rec.game = g;
   return rec;
 }
 {
@@ -597,6 +598,31 @@ function coinScene(lands) {
   const steps = rec.steps.map((s) => ({ ...s, view: { ...s.view, venue: 'auto', handMs: s.at } }));
   steps[0].view.intro = null;
   scenes.push({ id: 'auto-short', name: 'Mesa automática: mano corta', note: 'Mesa automática (Y2K): ganas por tsumo a los pocos segundos de empezar la mano, así que la máquina deja de revolver y llena los ascensores antes del minuto.', steps, length: rec.end });
+}
+
+{
+  // from one hand to the next (#129): the right player's riichi and ron;
+  // then the next hand starts and they deal it
+  const rec = riichiRonScene({}, 0, null, { hold: 7000 });
+  const g = rec.game;
+  g.proceed();
+  const steps = rec.steps;
+  const t0 = rec.end;
+  const v = view(g);
+  v.intro = { left: 8000, total: 8000 };
+  v.handMs = 0;
+  steps.push({ at: t0, view: v });
+  let at = t0 + 9000;
+  for (let n = 0; n < 4; n++) {
+    tsumogiri(g, g.s.k.turn);
+    passAll(g);
+    const w = view(g);
+    w.handMs = at - t0;
+    steps.push({ at, view: w });
+    at += 900;
+  }
+  for (const st of steps) st.view.venue = 'auto';
+  scenes.push({ id: 'auto-next', name: 'Mesa automática: de una mano a la otra', note: 'Mesa automática (Y2K). El rival de la derecha declara riichi y te hace ron. Al empezar la mano siguiente la consola del centro sube y las fichas se van por el hueco a la máquina, los muros suben de los ascensores y el nuevo oya (el de tu derecha) aprieta su botón: los dados saltan dentro de la cúpula. En el compás, 東 y la lámpara de oya pasan a su lado.', steps, length: at + 1000 });
 }
 
 mkdirSync(new URL('../public/lab/', import.meta.url), { recursive: true });
