@@ -1027,6 +1027,25 @@ gestos y los brazos (cinemática inversa de dos huesos que sigue a la ficha)
 se calculan cuadro a cuadro. Cómo están hechos los modelos:
 [public/models/personajes/README.md](public/models/personajes/README.md).
 
+#### Personajes nuevos (de prueba)
+
+En **Configuración**, **Personajes nuevos, de prueba** cambia los modelos
+por los nuevos hechos con Meshy, para los personajes que ya tienen uno (por
+ahora solo **Ryuji**). Queda guardado en el navegador y se nota al momento
+en la mesa; en la ciudad, la próxima vez que se abra. Ryuji nuevo juega
+igual que el de siempre (se sienta, roba, descarta, se arregla la corbata,
+levanta la ficha del riichi), con piel suave y más detalle, y además
+reacciona con animaciones propias:
+
+- **gana** (ron o tsumo): levanta el puño;
+- **le hacen ron**: se agarra la cabeza y se echa atrás;
+- **un rival declara un riichi dramático**: niega con el dedo, cuando la
+  ficha ya cayó.
+
+Las animaciones mueven solo de la cintura para arriba (las piernas quedan
+bajo la mesa) y la mano derecha deja la animación si tiene que mover una
+ficha. En la ciudad, Ryuji está sentado en el jansou.
+
 ### Niveles de los bots
 
 Cada bot es **normal** o **difícil**, y en una misma mesa puede haber de los
@@ -1187,7 +1206,13 @@ mesa 3D real para mirar las animaciones de cerca y afinarlas:
 - **Personajes en la mesa**: los mismos del juego (ver
   [Personajes](#personajes)), con un reparto fijo (las escenas de la
   exhibición traen el suyo), para afinar sus animaciones; se pueden ocultar. Las cámaras **Rivales desde tu silla** y
-  **Rival de enfrente, de cerca** los muestran.
+  **Rival de enfrente, de cerca** los muestran. **Personajes nuevos (Meshy)**
+  es la misma opción de Configuración (ver
+  [Personajes nuevos](#personajes-nuevos-de-prueba)) y sienta a Ryuji nuevo
+  enfrente si la escena no lo tiene; **Doble ron** lo muestra ganando y
+  **Riichi y ron de un rival**, negando con el dedo. En los ajustes,
+  **Personajes nuevos (Meshy)** pasa sus animaciones a pocos cuadros por
+  segundo (12 o 15, como en una PS1; 0 las deja como vienen).
 - **Vista de transmisión** (para grabar una partida como la vería un
   espectador): los cuatro personajes sentados a la mesa, también el del
   asiento desde el que se arma la escena, y las **cuatro manos abiertas**:
@@ -1226,6 +1251,36 @@ mesa 3D real para mirar las animaciones de cerca y afinarlas:
   [docs/animaciones-ia.md](docs/animaciones-ia.md). Los videos quedan en
   `capturas/` (fuera del repositorio).
 
+## Panel de personajes
+
+`/personajes.html` (en local `http://localhost:3000/personajes.html`; no está
+enlazado desde el juego) muestra todos los modelos de personajes en 3D, en
+fila: los siete de la mesa, los nuevos hechos con Meshy (por ahora Ryuji,
+como **Ryuji nuevo**, al lado del actual; en el juego, con
+[Personajes nuevos](#personajes-nuevos-de-prueba)) y el gato de la ciudad.
+
+- **Elegir uno:** con su tarjeta, con un clic sobre el modelo o con las
+  flechas ← →; la cámara se acerca. **Todos en fila** (o `Esc`) vuelve a la
+  fila. `?p=<id>` abre la página con uno elegido (por ejemplo
+  `personajes.html?p=momo`). Un clic en el gato lo hace maullar.
+- **Cámara:** arrastrar para girar, rueda para acercar; **Girar sola** la
+  deja dando vueltas.
+- **Pose,** para todos a la vez: de pie, caminando, sentado (en un piso, con
+  los brazos sobre una mesa larga) y levantándose de una cama, las mismas de
+  la ciudad (`public/js/city/actors.js`). **Muebles** esconde el piso, la mesa
+  y la cama.
+- **Vista:** con la luz de la mesa, sin luz (la textura tal cual, como en la
+  ciudad) o **por hueso** (cada pieza del color de la articulación de la que
+  cuelga, para revisar el reparto de `build.py`); **Malla** muestra los
+  triángulos.
+- **Ficha** del elegido: caras, vértices, piezas sueltas, huesos, altura,
+  ancho, peso del `.glb` y su atlas de texturas.
+- **Los modelos de Meshy** traen sus propias animaciones en vez de las poses
+  de la ciudad: caminando y sentado eligen las suyas, y su ficha tiene un
+  botón por animación (sentado, caminar, ganar, burla, perder, frotarse las
+  manos, correr). Las sentadas le ponen un piso. **12 cuadros (PS1)** las muestra a
+  12 cuadros por segundo.
+
 ## Fichas
 
 Las imágenes vienen del set `Regular` de
@@ -1261,7 +1316,7 @@ mortal/                  Fuentes del bot difícil (libriichi en Rust) y herramie
 public/                  Cliente (index.html, css/, js/)
 public/models/personajes/  Personajes de la mesa (glTF con esqueleto)
 public/img/personajes/   Retratos de los personajes para el lobby
-scripts/personajes/      Arma los personajes (build.py) y sus retratos (retratos.mjs)
+scripts/personajes/      Arma los personajes (build.py), sus retratos (retratos.mjs) y trae los de Meshy (importar.py)
 public/img/              Dibujos SVG del salón (lámpara, luz, humo, pared, marco, pizarra, tiza, papel arrugado, huella, chincheta)
 public/js/shared/        Modelo de fichas, lista de personajes, niveles de la racha (streak.js), reglas del duelo de sangre (blood.js), las mañas del garito (cheats.js) y registro de jugadas de la vista de transmisión (playlog.js), qué riichi tienen cinemática (drama.js) y las frases del comentarista (commentary.js)
 public/js/blood-ui.js    Duelo de sangre en pantalla: opción, medidor, moneda, efectos
@@ -1272,6 +1327,7 @@ public/repeticion.html   Ver partidas: repetición y espectador en vivo (js/repl
 public/js/report.js      El letrero de reportes: pantallazo, estado del cliente, errores y la hoja
 public/reportes.html     Lectura de los reportes (js/reports-admin.js), con REPORTS_KEY
 public/lab.html          Laboratorio de animaciones (js/lab.js, lab/scenarios.json)
+public/personajes.html   Panel con todos los modelos de personajes (js/gallery.js)
 scripts/lab-scenarios.mjs  Arma las escenas del laboratorio
 scripts/lab-capture.mjs  Graba escenas del laboratorio en video (color, arcilla, profundidad)
 scripts/exhibition/      Partida de exhibición entre bots: estilos, búsqueda de la partida y sus escenas del laboratorio
@@ -1350,6 +1406,7 @@ Componentes de terceros:
 | cannon-es 0.20 (`public/vendor/cannon-es/`, minificado) | MIT |
 | Fichas FluffyStuff | CC0 |
 | Personajes (`public/models/personajes/`, fuentes en `scripts/personajes/fuentes/`) | Propios del proyecto |
+| Personajes nuevos (`public/models/personajes/v2/`) | Propios del proyecto: diseño con ChatGPT, modelo, esqueleto y animaciones con Meshy (plan Pro) |
 
 **Contribuciones.** Para poder reutilizar el código propio en otros proyectos
 (incluso con otra licencia), las contribuciones externas se aceptan solo si su

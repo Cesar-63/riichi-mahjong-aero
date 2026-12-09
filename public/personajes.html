@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Personajes</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kaushan+Script&family=Shippori+Mincho+B1:wght@500;800&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    body { overflow: hidden; background: #100d0a; }
+    #stage { position: fixed; left: 0; top: 0; bottom: 0; right: 380px; cursor: grab; touch-action: none; }
+    #stage.dragging { cursor: grabbing; }
+    #stage canvas { display: block; width: 100%; height: 100%; }
+    #stage .hint {
+      position: absolute;
+      left: 14px;
+      bottom: 12px;
+      color: #a89c80;
+      font-size: 12px;
+      pointer-events: none;
+    }
+    #stage .loading {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      color: var(--cream);
+      font-family: var(--f-title);
+      font-size: 26px;
+      pointer-events: none;
+    }
+    #panel {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: 380px;
+      overflow: auto;
+      padding: 14px 16px 30px;
+      color: var(--cream);
+      background: #17120c;
+      border-left: 1px solid #3a2f20;
+      font-size: 13px;
+    }
+    #panel h1 { margin: 0; font-family: var(--f-title); font-weight: 400; font-size: 28px; }
+    #panel h2 {
+      margin: 18px 0 8px;
+      padding-bottom: 4px;
+      border-bottom: 1px solid #3a2f20;
+      font-family: var(--f-title);
+      font-weight: 400;
+      font-size: 18px;
+    }
+    #panel p { margin: 4px 0; color: #b9ad90; line-height: 1.4; }
+    .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+    .row .paper { padding: 5px 10px; font-size: 14px; transform: none; }
+    .row .paper[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--red); color: var(--red-ink); }
+    .row label { display: inline-flex; gap: 5px; align-items: center; margin-right: 8px; cursor: pointer; }
+    #cards { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .card {
+      display: grid;
+      grid-template-columns: 40px 1fr;
+      gap: 8px;
+      align-items: center;
+      padding: 5px 7px;
+      color: var(--cream);
+      text-align: left;
+      background: #221a11;
+      border: 1px solid #3a2f20;
+      border-radius: 3px;
+    }
+    .card:hover { background: #2c2216; }
+    .card[aria-pressed="true"] { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+    .card .face {
+      width: 40px;
+      height: 46px;
+      object-fit: cover;
+      object-position: top;
+      background: #0d0a07;
+      border-radius: 2px;
+    }
+    .card .face.cat { display: grid; place-items: center; font-family: var(--f-mincho); font-size: 24px; color: #d9e06a; }
+    .card b { font-family: var(--f-title); font-weight: 400; font-size: 17px; }
+    .card small { display: block; color: var(--gold); font-size: 11px; }
+    #info .about { color: var(--cream); font-size: 14px; }
+    #info dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 10px 0; }
+    #info dt { color: #a89c80; }
+    #info dd { margin: 0; font-variant-numeric: tabular-nums; }
+    #info .bones { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
+    #info .bones span { padding: 1px 6px 1px 4px; font-size: 11px; border-radius: 2px; background: #0d0a07; }
+    #info .bones i { display: inline-block; width: 9px; height: 9px; margin-right: 4px; border-radius: 1px; }
+    #atlas { display: block; max-width: 100%; margin-top: 6px; image-rendering: pixelated; background: repeating-conic-gradient(#2a2a2a 0 25%, #1c1c1c 0 50%) 0 0 / 16px 16px; }
+    kbd { padding: 0 4px; border: 1px solid #5a4b33; border-radius: 2px; font: inherit; font-size: 11px; }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <div class="loading">Cargando personajes…</div>
+    <div class="hint">Arrastra para girar · rueda para acercar · clic en un personaje para elegirlo · <kbd>←</kbd> <kbd>→</kbd> cambiar · <kbd>Esc</kbd> todos</div>
+  </div>
+  <aside id="panel">
+    <h1>Personajes</h1>
+    <p>Todos los modelos armados: los de la mesa (<code>models/personajes/</code>), los nuevos hechos con Meshy (<code>v2/</code>) y el gato de la ciudad.</p>
+
+    <h2>Quién</h2>
+    <div class="row"><button class="paper" id="all" aria-pressed="true">Todos en fila</button></div>
+    <div id="cards"></div>
+
+    <h2>Pose</h2>
+    <div class="row" id="poses">
+      <button class="paper" data-pose="stand" aria-pressed="true">De pie</button>
+      <button class="paper" data-pose="walk">Caminando</button>
+      <button class="paper" data-pose="sit">Sentado</button>
+      <button class="paper" data-pose="rise">Levantándose</button>
+    </div>
+
+    <h2>Vista</h2>
+    <div class="row" id="looks">
+      <button class="paper" data-look="lit" aria-pressed="true">Luz de la mesa</button>
+      <button class="paper" data-look="flat">Sin luz (ciudad)</button>
+      <button class="paper" data-look="bones">Por hueso</button>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="wire"> Malla</label>
+      <label><input type="checkbox" id="spin"> Girar sola</label>
+      <label><input type="checkbox" id="props" checked> Muebles</label>
+      <label title="Las animaciones de los modelos de Meshy a 12 cuadros por segundo"><input type="checkbox" id="steps"> 12 cuadros (PS1)</label>
+    </div>
+
+    <div id="info"></div>
+  </aside>
+  <script type="module" src="js/gallery.js"></script>
+</body>
+</html>

@@ -826,6 +826,12 @@ export function createTable3D(container, { onPick, signal } = {}) {
     const frame = handFrame(first.r, framed);
     win = { key, t0: performance.now(), items, flyers, labels, doraAt, doneAt: t + WIN.holdMs, res, phase: 'tiles', frame, frameSeat: first.r, pay: payPlan(v, rel, t + 300) };
     characters.reveal(true);
+    // the winners celebrate, whoever dealt in takes it badly (the models that
+    // have those clips: the new ones)
+    for (const w of res.wins) {
+      characters.react(rel(w.seat), 'ganar', 0.3);
+      if (!w.tsumo && w.from !== undefined && w.from !== w.seat) characters.react(rel(w.from), 'perder', 0.6);
+    }
     // the winners' concealed hands and my overlay hand make way for the reveal
     if (res.wins.some((w) => w.seat === v.seat)) hand.layout(v, ui, 0);
     world.forceView('overview');
@@ -1572,6 +1578,8 @@ export function createTable3D(container, { onPick, signal } = {}) {
     } else carry();
     const t0 = waitMs / 1000;
     const times = { held: t0 + R.lift + R.raise, slam: t0 + R.lift + R.raise + R.hold };
+    // the rivals whose model has it wag a finger at it, once it is down
+    for (const x of [1, 2, 3]) characters.react((r + x) % 4, 'burla', times.slam + 0.5);
     times.land = times.slam + R.slam;
     // somebody to watch it: across the table first
     const watcherRel = [2, 1, 3].map((k) => (r + k) % 4).find((x) => x !== 0 && characters.body(x));
@@ -2273,6 +2281,8 @@ export function createTable3D(container, { onPick, signal } = {}) {
     },
     // listeners hear true when a cinematic starts and false when it ends
     onCinema: cinema.onChange,
+    // the models the characters wear changed (js/models.js): load them again
+    refreshCharacters: () => (characters.visible() ? characters.refresh() : Promise.resolve()),
     // play with the characters sitting at the table, or without them
     setCharacters(on) {
       showPeople(!!on);
