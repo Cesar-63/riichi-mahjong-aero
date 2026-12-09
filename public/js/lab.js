@@ -9,6 +9,8 @@ import { TUNING, TUNING_INFO, TUNING_DEFAULTS } from './three3d/tuning.js';
 import { applyBloodScreen, showCoinTosses } from './blood-ui.js';
 import { bloodStage } from './shared/blood.js';
 import { describeStep } from './shared/playlog.js';
+import { NEW_MODELS } from './shared/characters.js';
+import { newModelsOn, setNewModels } from './models.js';
 
 const $ = (s) => document.querySelector(s);
 const clock = window.labClock;
@@ -37,7 +39,12 @@ let peopleReady = Promise.resolve();
 // who sits at the lab's table when a scene names no characters: the
 // player, then the rivals to the right, across and to the left
 const LAB_CAST = ['shiro', 'momo', 'tatsuo', 'kaito'];
-const castOf = (s) => (s && s.cast) || LAB_CAST;
+// (with the new models on, one that has one sits across if nobody does)
+function castOf(s) {
+  const cast = [...((s && s.cast) || LAB_CAST)];
+  if (newModelsOn() && !cast.some((id) => NEW_MODELS.includes(id))) cast[2] = NEW_MODELS[0];
+  return cast;
+}
 
 // a fresh table for every run, so each run starts from nothing
 function start() {
@@ -274,6 +281,11 @@ $('#lab-people').addEventListener('change', (e) => {
   if (table) table.showCharacters(e.target.checked, castOf(scene));
 });
 $('#lab-people').checked = store.get('lab.people') !== '';
+$('#lab-newmodels').addEventListener('change', (e) => {
+  setNewModels(e.target.checked);
+  if (table) table.showCharacters($('#lab-people').checked || broadcastOn(), castOf(scene));
+});
+$('#lab-newmodels').checked = newModelsOn();
 $('#lab-cinema').addEventListener('change', (e) => {
   store.set('lab.cinema', e.target.checked ? '' : '0');
   if (table) table.setCinema(e.target.checked);

@@ -10,6 +10,7 @@ export const TUNING = {
   dice: { landed: 0.6, pickUp: 0.7 },
   drawer: { speed: 7 },
   pay: { gravity: 60, flightMs: 650, gap: 90, bounce: 0.3, most: 12, restMs: 350, settleMs: 2200, absorbMs: 650, absorbGap: 45, afterMs: 600 },
+  people: { clipFps: 0 },
   light: { exposure: 0.95, lamp: 820, hemi: 0.26, ambient: 0.08, environment: 0.35, handAmbient: 0.55, handKey: 1.7, people: 0.2 },
 };
 
@@ -73,6 +74,10 @@ export const TUNING_INFO = {
     absorbMs: ['Vuelo hacia el cajón (ms)', 100, 2000, 10],
     absorbGap: ['Entre palitos al llevárselos (ms)', 0, 300, 5],
     afterMs: ['Pausa antes de la hoja de resultado (ms)', 0, 3000, 50],
+  },
+  people: {
+    _: 'Personajes nuevos (Meshy)',
+    clipFps: ['Animaciones: cuadros por segundo (0: todos los del clip)', 0, 30, 1],
   },
   light: {
     _: 'Luz',

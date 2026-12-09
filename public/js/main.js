@@ -4,6 +4,7 @@ import {
 import { sortTiles, YAKU_NAMES } from './shared/tiles.js';
 import { climateOf } from './shared/streak.js';
 import { CHARACTERS, characterId } from './shared/characters.js';
+import { newModelsOn, setNewModels } from './models.js';
 import { bloodStage } from './shared/blood.js';
 import {
   BLOOD_OPTIONS, bloodButtons, bloodLabel, bloodTag, roundBloodHTML, coinHTML, showCoinTosses, applyBloodScreen, machineHTML,
@@ -1218,6 +1219,14 @@ for (const id of ['#with-chars', '#s-chars']) {
   });
 }
 showCharactersMode();
+
+// The new models made with Meshy (js/models.js), a pilot: on, the
+// characters that have one wear it (the town, the next time it loads)
+$('#s-newmodels').checked = newModelsOn();
+$('#s-newmodels').addEventListener('change', (e) => {
+  setNewModels(e.target.checked);
+  if (table3d) table3d.then((t) => t.refreshCharacters());
+});
 
 $('#practice-mate').checked = state.practiceMate;
 $('#practice-mate').addEventListener('change', (e) => {

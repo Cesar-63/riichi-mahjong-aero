@@ -10,6 +10,10 @@ export const CHARACTERS = [
   { id: 'tatsuo', name: 'Tatsuo', about: 'Un señor de traje negro, camisa roja y detalles dorados' },
   { id: 'michihime', name: 'Michihime', about: 'Chica gato vestida de miko festiva: kimono coral, hakama y cascabeles' },
 ];
+// The ones that also have a new model, made with Meshy
+// (public/models/personajes/v2/, a pilot: #127), worn by those who switch
+// them on (js/models.js)
+export const NEW_MODELS = ['ryuji'];
 export const DEFAULT_CHARACTER = CHARACTERS[0].id;
 export const isCharacter = (id) => CHARACTERS.some((c) => c.id === id);
 export const characterId = (id) => (isCharacter(id) ? id : DEFAULT_CHARACTER);

@@ -25,7 +25,7 @@ const BONE_NAMES = {
   thighL: 'muslo izq.', shinL: 'pierna izq.', footL: 'pie izq.',
   thighR: 'muslo der.', shinR: 'pierna der.', footR: 'pie der.',
   // the extra bones of the Meshy models
-  spine0: 'columna baja', spine1: 'columna media', neck: 'cuello', shoulderL: 'hombro izq.', shoulderR: 'hombro der.',
+  spine1: 'columna media', chest: 'pecho', neck: 'cuello', shoulderL: 'hombro izq.', shoulderR: 'hombro der.',
   toeL: 'punta pie izq.', toeR: 'punta pie der.',
 };
 const BONE_ORDER = Object.keys(BONE_NAMES);
@@ -38,7 +38,7 @@ const V2 = [
 ];
 const POSE_CLIP = { stand: null, walk: 'caminar', sit: 'sentado', rise: null };
 const SEATED = new Set(['sentado', 'ganar', 'burla', 'perder']);
-const CLIP_NAMES = { sentado: 'Sentado', caminar: 'Caminar', ganar: 'Ganar', burla: 'Burla', perder: 'Perder', frotarse: 'Frotarse las manos' };
+const CLIP_NAMES = { sentado: 'Sentado', caminar: 'Caminar', ganar: 'Ganar', burla: 'Burla', perder: 'Perder', frotarse: 'Frotarse las manos', correr: 'Correr' };
 const STEP_FPS = 12; // the clips at a few frames a second, like on a PS1
 const CAT = { id: 'gato', name: 'El gato', about: 'El gato negro casi cúbico de la ciudad: te sigue, maúlla y te recuerda hacer kan' };
 
@@ -120,7 +120,7 @@ function countPieces(geo) {
 
 async function loadPerson(c, i) {
   const [actor, bytes] = await Promise.all([
-    loadActor(c.id),
+    loadActor(c.id, { fresh: false }), // (the table's model: the new ones have their own entry)
     fetch(`${DIR}${c.id}.glb`).then((r) => r.arrayBuffer()).then((b) => b.byteLength).catch(() => null),
   ]);
   const bones = {};

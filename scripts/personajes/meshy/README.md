@@ -48,7 +48,10 @@ que también tiene que estar permitido. Los enlaces vencen a los 3 días.
 lo puede volver a dar. Conviene guardar una copia aparte (por ejemplo en
 Drive), porque los enlaces de Meshy vencen.
 
-Las de Ryuji (23 créditos en total, con el esqueleto):
+Las de Ryuji (23 créditos en total, con el esqueleto). Además, con el
+esqueleto Meshy da gratis caminar y correr (`basic_animations` del
+resultado): la de correr se guarda como `crudos/ryuji_correr.glb` y el script
+la suma (`extra` en `CHARACTERS`).
 
 | Acción de Meshy | Número | En el juego |
 | --- | --- | --- |
@@ -58,7 +61,11 @@ Las de Ryuji (23 créditos en total, con el esqueleto):
 | Sit Finger Wag No | 355 | `burla` |
 | Sit Hands on Head Lean Back | 356 | `perder` |
 | Scheming Hand Rub | 318 | `frotarse` |
+| (correr, con el esqueleto) | | `correr` |
 
+Para la mesa sirven las que están hechas **sentado** (`Sit…`, `Seated…`):
+el juego las pone de la cintura para arriba, y una de pie, sentado, deja las
+manos bajo la mesa (por eso `frotarse` solo se ve en el panel).
 ## 4. Al juego: `importar.py`
 
 ```
@@ -69,8 +76,9 @@ Necesita numpy y Pillow (con WebP). Lee `crudos/ryuji.glb` y escribe
 `public/models/personajes/v2/ryuji.glb`:
 
 - **Esqueleto** con nuestros nombres (`hips`, `spine`, `head`, `armL`,
-  `foreL`, `handL`…, más `spine0`, `spine1`, `neck`, `shoulderL/R` y
-  `toeL/R`), en metros, cada hueso sin girar en reposo, como los modelos de
+  `foreL`, `handL`…, más `spine1`, `chest`, `neck`, `shoulderL/R` y
+  `toeL/R`; `spine` es el hueso bajo de la espalda, donde se doblan los de la
+  mesa), en metros, cada hueso sin girar en reposo, como los modelos de
   `build.py`; las animaciones se pasan a ese esqueleto (el mismo movimiento,
   hueso por hueso). Los huesos que nadie mueve se funden en su padre.
 - **Puntas** `headTop`, `handLTip`, `handRTip`, `footLTip`, `footRTip`.
@@ -84,10 +92,11 @@ Para agregar otro personaje: su entrada en `CHARACTERS` (altura, qué
 animación es cuál, arreglos de textura) y en `V2` de `public/js/gallery.js`
 para verlo en `/personajes.html`.
 
-## Lo que falta para usarlos en el juego
+## En el juego
 
-La mesa (`public/js/three3d/characters.js`) y la ciudad
-(`public/js/city/actors.js`) mueven los personajes por código y esperan la
-piel rígida de 15 articulaciones, de pie con los brazos abajo. Estos traen
-piel suave, más huesos, pose A y sus propias animaciones: hay que enseñarles
-a usarlos (issue #127).
+Con **Personajes nuevos, de prueba** (Configuración; en el laboratorio,
+**Personajes nuevos (Meshy)**) los que tienen modelo nuevo lo usan en la
+mesa y en la ciudad: ver
+[public/models/personajes/README.md](../../../public/models/personajes/README.md).
+Para sumar otro personaje al juego, además de lo de arriba: su id en
+`NEW_MODELS` (`public/js/shared/characters.js`).

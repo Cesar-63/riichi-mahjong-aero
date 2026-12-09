@@ -1,17 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { NEW_MODELS, isCharacter } from '../public/js/shared/characters.js';
+import { modelUrl } from '../public/js/models.js';
 
 // The character models made with Meshy (written by scripts/personajes/importar.py)
 const DIR = new URL('../public/models/personajes/v2/', import.meta.url);
 const BUDGET_KB = 600;
 const BONES = [
-  'hips', 'spine0', 'spine1', 'spine', 'neck', 'head',
+  'hips', 'spine', 'spine1', 'chest', 'neck', 'head',
   'shoulderL', 'armL', 'foreL', 'handL', 'shoulderR', 'armR', 'foreR', 'handR',
   'thighL', 'shinL', 'footL', 'toeL', 'thighR', 'shinR', 'footR', 'toeR',
 ];
 const TIPS = ['headTop', 'handLTip', 'handRTip', 'footLTip', 'footRTip'];
-const CLIPS = ['sentado', 'caminar'];
+// what the game plays: sitting and walking in the panel, the reactions at
+// the table (characters.js, table3d.js), the run in town (actors.js)
+const CLIPS = ['sentado', 'caminar', 'ganar', 'perder', 'burla', 'correr'];
 
 function readGlb(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -38,6 +42,18 @@ const files = readdirSync(DIR).filter((f) => f.endsWith('.glb'));
 
 test('there is at least one Meshy model', () => {
   assert.ok(files.length > 0);
+});
+
+test('every character listed with a new model has its file, worn only when asked', () => {
+  for (const id of NEW_MODELS) {
+    assert.ok(isCharacter(id), id);
+    assert.ok(existsSync(new URL(`${id}.glb`, DIR)), `v2/${id}.glb`);
+    assert.equal(modelUrl(id, true), `models/personajes/v2/${id}.glb`);
+    assert.equal(modelUrl(id, false), `models/personajes/${id}.glb`);
+  }
+  assert.equal(modelUrl('genzo', true), 'models/personajes/genzo.glb');
+  // (no storage, as on the server: the table's models)
+  assert.equal(modelUrl(NEW_MODELS[0]), `models/personajes/${NEW_MODELS[0]}.glb`);
 });
 
 for (const file of files) {

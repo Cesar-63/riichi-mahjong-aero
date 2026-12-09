@@ -8,13 +8,22 @@
 // own character is not drawn, only the forearm and hand when they discard.
 // Everything runs on the world's clock, so the lab can pause, slow down and
 // record it like the rest of the table.
+//
+// The new models made with Meshy (models/personajes/v2/, js/models.js) have
+// smooth skin, a few more bones (spine1, chest, neck, the shoulders, the
+// toes: they follow their parent here, unturned) and rest in an A pose; the
+// code below poses any rest, so they sit and play the same. They also bring
+// animation clips, played on top of all that now and then (a reaction: a
+// win, a loss, a rival's dramatic riichi), on the upper body only, with the
+// right arm left to the tile in hand. Only the clips made sitting fit here
+// (a standing one, sitting, takes the hands under the table).
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../../vendor/three/GLTFLoader.js';
 import { TABLE } from './world.js';
 import { TUNING } from './tuning.js';
 import { characterId } from '../shared/characters.js';
+import { modelUrl } from '../models.js';
 
-const DIR = 'models/personajes/';
 const SEAT_ANGLE = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
 // world units per metre: a tile is 1 wide, the table top 20 over the floor
 const SCALE = 29;
@@ -67,6 +76,14 @@ const PARENT = { spine: 'hips', head: 'spine', armL: 'spine', foreL: 'armL', han
 // the joint (or tip) each bone points at
 const CHILD = { hips: 'spine', spine: 'head', head: 'headTop', armL: 'foreL', foreL: 'handL', handL: 'handLTip', armR: 'foreR', foreR: 'handR', handR: 'handRTip', thighL: 'shinL', shinL: 'footL', footL: 'footLTip', thighR: 'shinR', shinR: 'footR', footR: 'footRTip' };
 const ORDER = ['hips', 'spine', 'head', 'armL', 'foreL', 'handL', 'armR', 'foreR', 'handR', 'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR'];
+// The bones a clip moves at the table (the legs stay under it, the hips on
+// the chair), and those of the right arm, which a tile in hand takes back
+const CLIP_BONES = ['spine', 'spine1', 'chest', 'neck', 'head', 'shoulderL', 'armL', 'foreL', 'handL', 'shoulderR', 'armR', 'foreR', 'handR'];
+const RIGHT_ARM = new Set(['shoulderR', 'armR', 'foreR', 'handR']);
+// How much of each clip's head to take (the rest: the head keeps looking
+// where it looked, whatever the clip does with the back). The finger wag
+// bows the head; the others need theirs (hands on it, a fist pump).
+const CLIP_HEAD = { burla: 0.2 };
 const FWD = new THREE.Vector3(0, 0, 1);
 const UP = new THREE.Vector3(0, 1, 0);
 const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -106,16 +123,18 @@ function makeRig(gltf, id, rel, own) {
     else if (o.name) bones[o.name] = o;
   });
   // matte like everything in the parlour, the texture's pixels kept sharp
-  const map = mesh.material.map;
+  // (both faces where the model has them: the hair of the new ones)
+  const { map, side: faces } = mesh.material;
   map.magFilter = THREE.NearestFilter;
   map.colorSpace = THREE.SRGBColorSpace;
   // the lamp hangs over the middle of the table and barely reaches the
   // seats: a little light of their own keeps the faces readable in the dark
-  mesh.material = new THREE.MeshStandardMaterial({ map, roughness: 0.9, metalness: 0, envMapIntensity: 0.2, emissive: 0xffe2c0, emissiveMap: map, emissiveIntensity: TUNING.light.people });
+  mesh.material = new THREE.MeshStandardMaterial({ map, side: faces, roughness: 0.9, metalness: 0, envMapIntensity: 0.2, emissive: 0xffe2c0, emissiveMap: map, emissiveIntensity: TUNING.light.people });
   mesh.castShadow = !own;
   mesh.frustumCulled = false; // the pose moves it away from its rest bounds
   if (own) {
-    // only the pieces of the right forearm and hand
+    // only the pieces of the right forearm and hand (with smooth skin, the
+    // triangles that weigh on them most: a vertex's first bone is its heaviest)
     const keep = new Set(['foreR', 'handR'].map((n) => mesh.skeleton.bones.indexOf(bones[n])));
     const skin = mesh.geometry.getAttribute('skinIndex');
     const index = mesh.geometry.index.array;
@@ -339,7 +358,7 @@ function makeRig(gltf, id, rel, own) {
     // ---- the left hand: waiting, or at its gesture
     let g = 0;
     gesture.wait -= dt;
-    if (gesture.wait <= 0 && gesture.t < 0) {
+    if (gesture.wait <= 0 && gesture.t < 0 && !reaction.clip) {
       gesture.t = 0;
       gesture.wait = gesture.every * (0.8 + 0.4 * chance());
     }
@@ -419,12 +438,79 @@ function makeRig(gltf, id, rel, own) {
     }
   }
 
+  // ---- clips (the new models): each one's quaternion tracks, by bone
+  const clips = {};
+  if (!own) {
+    for (const a of gltf.animations) {
+      const tracks = {};
+      for (const t of a.tracks) {
+        const [name, prop] = t.name.split('.');
+        if (prop === 'quaternion' && (CLIP_BONES.includes(name) || name === 'hips')) tracks[name] = t.createInterpolant();
+      }
+      clips[a.name] = { name: a.name, tracks, duration: a.duration };
+    }
+  }
+  const reaction = { clip: null, t: 0, wait: 0 };
+  const fromQ = new THREE.Quaternion();
+  const clipQ = new THREE.Quaternion();
+  const hipsQ = new THREE.Quaternion();
+  const sample = (track, t, out) => out.fromArray(track.evaluate(t));
+  // the clip over the pose step() just set, by how far into it they are
+  function layer(dt, w) {
+    if (!reaction.clip) return;
+    if (reaction.wait > 0) {
+      reaction.wait -= dt;
+      return;
+    }
+    const c = reaction.clip;
+    reaction.t += dt;
+    if (reaction.t >= c.duration) {
+      reaction.clip = null;
+      return;
+    }
+    const r = Math.min(ease(reaction.t / 0.4), ease((c.duration - reaction.t) / 0.6));
+    // the clip's own frames, or a few a second (the lab's tuning)
+    const fps = TUNING.people.clipFps;
+    const t = fps > 0 ? Math.floor(reaction.t * fps) / fps : reaction.t;
+    // (the torso as the clip has it in the room: its hips' turn goes into
+    // the spine, the hips themselves stay on the chair)
+    if (c.tracks.hips) sample(c.tracks.hips, t, hipsQ);
+    else hipsQ.identity();
+    for (const name of CLIP_BONES) {
+      const bone = bones[name];
+      if (!bone) continue;
+      if (c.tracks[name]) sample(c.tracks[name], t, clipQ);
+      else clipQ.identity();
+      if (name === 'spine') clipQ.premultiply(hipsQ);
+      let k = RIGHT_ARM.has(name) ? r * (1 - w) : r;
+      if (name === 'head') {
+        // (the head as step() turned it, in the room, under the back as it now is)
+        fromQ.identity();
+        for (let p = bone.parent; p && p !== root; p = p.parent) fromQ.premultiply(p.quaternion);
+        bone.quaternion.copy(fromQ.invert()).multiply(q.head);
+        k *= CLIP_HEAD[c.name] ?? 1;
+      }
+      bone.quaternion.slerp(clipQ, k);
+    }
+  }
+
   return {
     root,
     id,
     own,
     style,
-    step,
+    step(dt) {
+      step(dt);
+      if (!own) layer(dt, play.w);
+    },
+    // plays one of the model's clips (if it has it), after wait seconds
+    react(name, wait = 0) {
+      if (!clips[name]) return;
+      reaction.clip = clips[name];
+      reaction.t = 0;
+      reaction.wait = wait;
+      gesture.t = -1;
+    },
     // a tile this character moves: the hand goes to it during waitMs (it
     // has not set off yet), travels with it for durMs and comes back
     play(obj, waitMs, durMs, kind) {
@@ -471,6 +557,7 @@ export function createCharacters(world) {
   const loader = new GLTFLoader();
   const rigs = [null, null, null, null]; // by relative seat (0 = the player)
   let cast = [null, null, null, null];
+  let urls = [null, null, null, null]; // the model each one wears (js/models.js)
   let ready = Promise.resolve();
   let generation = 0;
   let revealing = { on: false, hide: null };
@@ -498,13 +585,15 @@ export function createCharacters(world) {
     // whose character only lends its forearm). Loads what changed.
     setCast(ids) {
       const next = ids.map((id) => (id ? characterId(id) : null));
-      if (next.every((id, i) => id === cast[i]) && !(rigs[0] && rigs[0].own !== !wholeSelf)) return ready;
+      const nextUrls = next.map((id) => (id ? modelUrl(id) : null));
+      if (nextUrls.every((u, i) => u === urls[i]) && !(rigs[0] && rigs[0].own !== !wholeSelf)) return ready;
       const mine = ++generation;
-      const changed = next.map((id, i) => id !== cast[i] || (i === 0 && !!rigs[0] && rigs[0].own !== !wholeSelf));
+      const changed = nextUrls.map((u, i) => u !== urls[i] || (i === 0 && !!rigs[0] && rigs[0].own !== !wholeSelf));
       cast = next;
+      urls = nextUrls;
       ready = Promise.all(next.map(async (id, rel) => {
         if (!changed[rel]) return;
-        const gltf = id ? await loader.loadAsync(`${DIR}${id}.glb`) : null;
+        const gltf = id ? await loader.loadAsync(nextUrls[rel]) : null;
         if (mine !== generation) return;
         if (rigs[rel]) rigs[rel].dispose();
         rigs[rel] = gltf ? makeRig(gltf, id, rel, rel === 0 && !wholeSelf) : null;
@@ -535,6 +624,15 @@ export function createCharacters(world) {
       rigs.forEach((r, i) => {
         if (r && i !== rel && (i !== 0 || wholeSelf)) r.attend(obj, (waitMs + durMs) / 1000 + 0.9);
       });
+    },
+    // the player at rel reacts with a clip of their model, if it has it
+    // ('ganar', 'perder'…), after wait seconds
+    react(rel, name, wait = 0) {
+      if (group.visible && rigs[rel] && !rigs[rel].own) rigs[rel].react(name, wait);
+    },
+    // the models worn changed (js/models.js): loads them again
+    refresh() {
+      return this.setCast(cast);
     },
     // how fast this seat's tiles travel, against the table's speed
     pace: (rel) => (group.visible && rigs[rel] ? rigs[rel].style.carry : 1),

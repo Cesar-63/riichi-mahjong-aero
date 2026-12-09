@@ -911,6 +911,25 @@ gestos y los brazos (cinemática inversa de dos huesos que sigue a la ficha)
 se calculan cuadro a cuadro. Cómo están hechos los modelos:
 [public/models/personajes/README.md](public/models/personajes/README.md).
 
+#### Personajes nuevos (de prueba)
+
+En **Configuración**, **Personajes nuevos, de prueba** cambia los modelos
+por los nuevos hechos con Meshy, para los personajes que ya tienen uno (por
+ahora solo **Ryuji**). Queda guardado en el navegador y se nota al momento
+en la mesa; en la ciudad, la próxima vez que se abra. Ryuji nuevo juega
+igual que el de siempre (se sienta, roba, descarta, se arregla la corbata,
+levanta la ficha del riichi), con piel suave y más detalle, y además
+reacciona con animaciones propias:
+
+- **gana** (ron o tsumo): levanta el puño;
+- **le hacen ron**: se agarra la cabeza y se echa atrás;
+- **un rival declara un riichi dramático**: niega con el dedo, cuando la
+  ficha ya cayó.
+
+Las animaciones mueven solo de la cintura para arriba (las piernas quedan
+bajo la mesa) y la mano derecha deja la animación si tiene que mover una
+ficha. En la ciudad, Ryuji está sentado en el jansou.
+
 ### Niveles de los bots
 
 Cada bot es **normal** o **difícil**, y en una misma mesa puede haber de los
@@ -1053,7 +1072,13 @@ mesa 3D real para mirar las animaciones de cerca y afinarlas:
 - **Personajes en la mesa**: los mismos del juego (ver
   [Personajes](#personajes)), con un reparto fijo (las escenas de la
   exhibición traen el suyo), para afinar sus animaciones; se pueden ocultar. Las cámaras **Rivales desde tu silla** y
-  **Rival de enfrente, de cerca** los muestran.
+  **Rival de enfrente, de cerca** los muestran. **Personajes nuevos (Meshy)**
+  es la misma opción de Configuración (ver
+  [Personajes nuevos](#personajes-nuevos-de-prueba)) y sienta a Ryuji nuevo
+  enfrente si la escena no lo tiene; **Doble ron** lo muestra ganando y
+  **Riichi y ron de un rival**, negando con el dedo. En los ajustes,
+  **Personajes nuevos (Meshy)** pasa sus animaciones a pocos cuadros por
+  segundo (12 o 15, como en una PS1; 0 las deja como vienen).
 - **Vista de transmisión** (para grabar una partida como la vería un
   espectador): los cuatro personajes sentados a la mesa, también el del
   asiento desde el que se arma la escena, y las **cuatro manos abiertas**:
@@ -1097,8 +1122,8 @@ mesa 3D real para mirar las animaciones de cerca y afinarlas:
 `/personajes.html` (en local `http://localhost:3000/personajes.html`; no está
 enlazado desde el juego) muestra todos los modelos de personajes en 3D, en
 fila: los siete de la mesa, los nuevos hechos con Meshy (por ahora Ryuji,
-como **Ryuji nuevo**, al lado del actual; todavía no se usan en el juego) y
-el gato de la ciudad.
+como **Ryuji nuevo**, al lado del actual; en el juego, con
+[Personajes nuevos](#personajes-nuevos-de-prueba)) y el gato de la ciudad.
 
 - **Elegir uno:** con su tarjeta, con un clic sobre el modelo o con las
   flechas ← →; la cámara se acerca. **Todos en fila** (o `Esc`) vuelve a la
@@ -1119,7 +1144,7 @@ el gato de la ciudad.
 - **Los modelos de Meshy** traen sus propias animaciones en vez de las poses
   de la ciudad: caminando y sentado eligen las suyas, y su ficha tiene un
   botón por animación (sentado, caminar, ganar, burla, perder, frotarse las
-  manos). Las sentadas le ponen un piso. **12 cuadros (PS1)** las muestra a
+  manos, correr). Las sentadas le ponen un piso. **12 cuadros (PS1)** las muestra a
   12 cuadros por segundo.
 
 ## Fichas

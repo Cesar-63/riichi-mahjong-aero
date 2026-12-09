@@ -43,8 +43,11 @@ KEY_TOLERANCE = math.radians(0.4)  # how far a dropped keyframe may be from the 
 
 # Meshy's bones → ours. The character faces +z and its left is +x. Bones
 # mapped to None are folded into their parent (their vertices follow it).
+# 'spine' is the lowest of the back, where the table's models bend (the
+# game leans them there and the rest of the torso goes with it); above it,
+# 'spine1' and 'chest', which hold the shoulders.
 BONES = {
-    'Hips': 'hips', 'Spine02': 'spine0', 'Spine01': 'spine1', 'Spine': 'spine', 'neck': 'neck', 'Head': 'head',
+    'Hips': 'hips', 'Spine02': 'spine', 'Spine01': 'spine1', 'Spine': 'chest', 'neck': 'neck', 'Head': 'head',
     'headfront': None, 'head_end': None,
     'LeftShoulder': 'shoulderL', 'LeftArm': 'armL', 'LeftForeArm': 'foreL', 'LeftHand': 'handL',
     'RightShoulder': 'shoulderR', 'RightArm': 'armR', 'RightForeArm': 'foreR', 'RightHand': 'handR',
@@ -69,7 +72,11 @@ CHARACTERS = {
             'Sit_Finger_Wag_No': 'burla',
             'Sit_Hands_on_Head_Lean_Back': 'perder',
             'Scheming_Hand_Rub': 'frotarse',
+            'running': 'correr',
         },
+        # more raw files on the same rig, for their clips: the run Meshy
+        # gives with the rig (basic_animations), at no cost
+        'extra': ['ryuji_correr.glb'],
         'fixes': [
             # the pink of the cuffs, smeared on the shoes
             {'where': lambda p: p[:, 1] < 0.16, 'texel': lambda r, g, b: (r > g + 16) & (r > 50), 'color': 'median'},
@@ -175,7 +182,46 @@ def sample(times, values, t, rotation):
 
 
 # ----------------------------------------------------------------- skeleton
-def load(cid):
+def read_clips(gltf, acc, joints):
+    """Every clip of a file, sampled at its own keyframe times: the world
+    matrix of each joint, by the joint's name."""
+    nodes = gltf['nodes']
+    parent = {c: i for i, n in enumerate(nodes) for c in n.get('children', [])}
+
+    def world(i, local):
+        m = local(i)
+        while i in parent:
+            i = parent[i]
+            m = local(i) @ m
+        return m
+
+    clips = {}
+    for anim in gltf.get('animations', []):
+        chans = {}
+        for ch in anim['channels']:
+            s = anim['samplers'][ch['sampler']]
+            chans[(ch['target']['node'], ch['target']['path'])] = (acc(s['input'])[:, 0], acc(s['output']))
+        times = np.unique(np.concatenate([v[0] for v in chans.values()]))
+        frames = []
+        for t in times:
+            def local(k):
+                n = nodes[k]
+                m = np.eye(4)
+                r = chans.get((k, 'rotation'))
+                q = sample(*r, t, True) if r else n.get('rotation', [0, 0, 0, 1])
+                tr = chans.get((k, 'translation'))
+                p = sample(*tr, t, False) if tr else n.get('translation', [0, 0, 0])
+                sc = chans.get((k, 'scale'))
+                s_ = sample(*sc, t, False) if sc else n.get('scale', [1, 1, 1])
+                m[:3, :3] = q_mat(q) * np.asarray(s_)
+                m[:3, 3] = p
+                return m
+            frames.append({nodes[i]['name']: world(i, local) for i in joints})
+        clips[anim['name'].split('|')[-2] if '|' in anim['name'] else anim['name']] = (times - times[0], frames)
+    return clips
+
+
+def load(cid, extra=()):
     gltf, acc, image = read_glb(os.path.join(RAW, f'{cid}.glb'))
     nodes = gltf['nodes']
     parent = {c: i for i, n in enumerate(nodes) for c in n.get('children', [])}
@@ -209,30 +255,17 @@ def load(cid):
     tex = gltf['materials'][prim.get('material', 0)]['pbrMetallicRoughness']['baseColorTexture']['index']
     texture = image(gltf['textures'][tex]['source'])
 
-    # every clip, sampled at its own keyframe times: the world matrix of each joint
+    # every clip, of this file and of the extra ones (the same rig: their
+    # joints are found by name), by joint
+    index = {nodes[i]['name']: i for i in joints}
     clips = {}
-    for anim in gltf['animations']:
-        chans = {}
-        for ch in anim['channels']:
-            s = anim['samplers'][ch['sampler']]
-            chans[(ch['target']['node'], ch['target']['path'])] = (acc(s['input'])[:, 0], acc(s['output']))
-        times = np.unique(np.concatenate([v[0] for v in chans.values()]))
-        frames = []
-        for t in times:
-            def local(k):
-                n = nodes[k]
-                m = np.eye(4)
-                r = chans.get((k, 'rotation'))
-                q = sample(*r, t, True) if r else n.get('rotation', [0, 0, 0, 1])
-                tr = chans.get((k, 'translation'))
-                p = sample(*tr, t, False) if tr else n.get('translation', [0, 0, 0])
-                sc = chans.get((k, 'scale'))
-                s_ = sample(*sc, t, False) if sc else n.get('scale', [1, 1, 1])
-                m[:3, :3] = q_mat(q) * np.asarray(s_)
-                m[:3, 3] = p
-                return m
-            frames.append({i: world(i, local) for i in joints})
-        clips[anim['name'].split('|')[-2] if '|' in anim['name'] else anim['name']] = (times - times[0], frames)
+    for more in [None, *extra]:
+        g, a = (gltf, acc) if more is None else read_glb(os.path.join(RAW, more))[:2]
+        g_joints = g['skins'][0]['joints']
+        if {g['nodes'][i]['name'] for i in g_joints} != set(index):
+            sys.exit(f'{more}: no es el mismo esqueleto')
+        for clip, (times, frames) in read_clips(g, a, g_joints).items():
+            clips[clip] = (times, [{index[n]: m for n, m in f.items()} for f in frames])
     return {'joints': joints, 'name': name, 'parent': parent, 'nodes': nodes, 'rest': rest,
             'mesh': mesh, 'texture': texture, 'clips': clips}
 
@@ -412,7 +445,7 @@ def fix_texture(mesh, texture, cfg):
             p0, p1 = at - step @ M, at + step @ M
             w = max(1, round(np.linalg.norm(np.array([mark['width'], 0, 0]) @ M)))
             d.line([tuple(p0), tuple(p1)], fill=tuple(mark['color']), width=w)
-        print(f'  textura: marca en {tuple(np.round(at).astype(int))}')
+        print(f'  textura: marca en {tuple(int(v) for v in np.round(at))}')
     return out
 
 
@@ -564,7 +597,7 @@ def main():
     cid = sys.argv[1]
     cfg = CHARACTERS[cid]
     print(f'{cid}: leyendo meshy/crudos/{cid}.glb')
-    src = load(cid)
+    src = load(cid, cfg.get('extra', ()))
     mesh = src['mesh']
     height = mesh['pos'][:, 1].max() - mesh['pos'][:, 1].min()
     if abs(height - cfg['height']) > 0.03:
