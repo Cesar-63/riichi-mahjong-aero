@@ -83,6 +83,7 @@
     }
     .card .face.cat { display: grid; place-items: center; font-family: var(--f-mincho); font-size: 24px; color: #d9e06a; }
     .card b { font-family: var(--f-title); font-weight: 400; font-size: 17px; }
+    .card small { display: block; color: var(--gold); font-size: 11px; }
     #info .about { color: var(--cream); font-size: 14px; }
     #info dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 10px 0; }
     #info dt { color: #a89c80; }
@@ -101,7 +102,7 @@
   </div>
   <aside id="panel">
     <h1>Personajes</h1>
-    <p>Todos los modelos armados: los de la mesa (<code>models/personajes/</code>) y el gato de la ciudad.</p>
+    <p>Todos los modelos armados: los de la mesa (<code>models/personajes/</code>), los nuevos hechos con Meshy (<code>v2/</code>) y el gato de la ciudad.</p>
 
     <h2>Quién</h2>
     <div class="row"><button class="paper" id="all" aria-pressed="true">Todos en fila</button></div>
@@ -125,6 +126,7 @@
       <label><input type="checkbox" id="wire"> Malla</label>
       <label><input type="checkbox" id="spin"> Girar sola</label>
       <label><input type="checkbox" id="props" checked> Muebles</label>
+      <label title="Las animaciones de los modelos de Meshy a 12 cuadros por segundo"><input type="checkbox" id="steps"> 12 cuadros (PS1)</label>
     </div>
 
     <div id="info"></div>

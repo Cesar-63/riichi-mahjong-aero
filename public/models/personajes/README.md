@@ -44,3 +44,21 @@ juego (`public/js/three3d/characters.js`), que calcula todo por código.
 
 `node scripts/personajes/retratos.mjs` (Playwright) dibuja los retratos del
 selector del lobby en `public/img/personajes/`.
+
+## Los nuevos, hechos con Meshy (`v2/`)
+
+`v2/` tiene las versiones nuevas de los personajes, hechas con ChatGPT (la
+hoja de diseño) y Meshy (el modelo, el esqueleto y las animaciones). Por
+ahora solo Ryuji, de prueba (issue #127). **Todavía no se usan en el juego:**
+solo se ven en `/personajes.html`, al lado del actual.
+
+| | Los de la mesa | Los de `v2/` |
+| --- | --- | --- |
+| Caras | 900 a 1150 | unas 3500 |
+| Piel | rígida, 15 articulaciones | suave (hasta 4 huesos por vértice), 22 huesos |
+| Textura | 256 px, baldosas | 1024 px, WebP |
+| Animaciones | las calcula el juego | vienen en el archivo (sentado, caminar, ganar, burla, perder, frotarse) |
+| Peso | 100 a 170 kB | unos 500 kB (tope 600) |
+
+Los escribe `scripts/personajes/importar.py`; el proceso entero está en
+[scripts/personajes/meshy/README.md](../../../../scripts/personajes/meshy/README.md).

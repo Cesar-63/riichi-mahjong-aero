@@ -5,8 +5,11 @@
 // numbers (faces, bones, height, file, texture atlas); pose all of them at
 // once with the poses the town uses (city/actors.js); look at them lit like
 // at the table, unlit like in town, or coloured by the bone each piece hangs
-// from.
+// from. The new models made with Meshy (models/personajes/v2/, written by
+// scripts/personajes/importar.py) stand next to the one they replace, with
+// their own animations instead of the town's poses.
 import * as THREE from '../vendor/three/three.module.min.js';
+import { GLTFLoader } from '../vendor/three/GLTFLoader.js';
 import { CHARACTERS } from './shared/characters.js';
 import { loadActor } from './city/actors.js';
 import { createCatModel } from './city/catmodel.js';
@@ -21,10 +24,22 @@ const BONE_NAMES = {
   armR: 'brazo der.', foreR: 'antebrazo der.', handR: 'mano der.',
   thighL: 'muslo izq.', shinL: 'pierna izq.', footL: 'pie izq.',
   thighR: 'muslo der.', shinR: 'pierna der.', footR: 'pie der.',
+  // the extra bones of the Meshy models
+  spine0: 'columna baja', spine1: 'columna media', neck: 'cuello', shoulderL: 'hombro izq.', shoulderR: 'hombro der.',
+  toeL: 'punta pie izq.', toeR: 'punta pie der.',
 };
 const BONE_ORDER = Object.keys(BONE_NAMES);
 // one colour per joint, the two sides of the body told apart
 const BONE_COLOR = Object.fromEntries(BONE_ORDER.map((n, i) => [n, new THREE.Color().setHSL((i * 0.618) % 1, 0.75, 0.55)]));
+// The Meshy models, next to the character each one replaces; which of their
+// clips the pose buttons play (null: standing at rest), and which are seated
+const V2 = [
+  { id: 'ryuji', name: 'Ryuji nuevo', about: 'Hecho con ChatGPT y Meshy: terno blanco, jopo y la cicatriz. Piel suave y animaciones de Meshy' },
+];
+const POSE_CLIP = { stand: null, walk: 'caminar', sit: 'sentado', rise: null };
+const SEATED = new Set(['sentado', 'ganar', 'burla', 'perder']);
+const CLIP_NAMES = { sentado: 'Sentado', caminar: 'Caminar', ganar: 'Ganar', burla: 'Burla', perder: 'Perder', frotarse: 'Frotarse las manos' };
+const STEP_FPS = 12; // the clips at a few frames a second, like on a PS1
 const CAT = { id: 'gato', name: 'El gato', about: 'El gato negro casi cúbico de la ciudad: te sigue, maúlla y te recuerda hacer kan' };
 
 const $ = (s) => document.querySelector(s);
@@ -180,6 +195,107 @@ async function loadPerson(c, i) {
   };
 }
 
+async function loadV2(c, i) {
+  const url = `${DIR}v2/${c.id}.glb`;
+  const [gltf, bytes] = await Promise.all([
+    new GLTFLoader().loadAsync(url),
+    fetch(url).then((r) => r.arrayBuffer()).then((b) => b.byteLength).catch(() => null),
+  ]);
+  const root = new THREE.Group();
+  root.add(gltf.scene);
+  const bones = {};
+  let mesh = null;
+  gltf.scene.traverse((o) => {
+    if (o.isSkinnedMesh) mesh = o;
+    else if (o.name) bones[o.name] = o;
+  });
+  mesh.castShadow = true;
+  mesh.frustumCulled = false;
+  const { map, side } = mesh.material;
+  map.magFilter = THREE.NearestFilter;
+  map.colorSpace = THREE.SRGBColorSpace;
+  mesh.material.dispose();
+  const geo = mesh.geometry;
+  // smooth skin: each vertex coloured by the bone that weighs most on it (the first)
+  const skin = geo.getAttribute('skinIndex');
+  const colors = new Float32Array(skin.count * 3);
+  const used = new Set();
+  for (let v = 0; v < skin.count; v++) {
+    const name = mesh.skeleton.bones[skin.getX(v)].name;
+    used.add(name);
+    (BONE_COLOR[name] || new THREE.Color(0xffffff)).toArray(colors, v * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  const materials = {
+    lit: new THREE.MeshStandardMaterial({ map, side, roughness: 0.9, metalness: 0 }),
+    flat: new THREE.MeshBasicMaterial({ map, side, toneMapped: false }),
+    bones: new THREE.MeshBasicMaterial({ side, vertexColors: true, toneMapped: false }),
+  };
+  geo.computeBoundingBox();
+  const box = geo.boundingBox;
+  const clips = Object.fromEntries(gltf.animations.map((a) => [a.name, a]));
+  const stats = [
+    ['Caras', (geo.index ? geo.index.count : geo.getAttribute('position').count) / 3],
+    ['Vértices', geo.getAttribute('position').count],
+    ['Piezas', countPieces(geo)],
+    ['Huesos', `${mesh.skeleton.bones.length}, piel suave (hasta 4 por vértice)`],
+    ['Altura', `${((box.max.y - box.min.y) * 100).toFixed(0)} cm`],
+    ['Ancho', `${((box.max.z - box.min.z) * 100).toFixed(0)} cm de fondo, ${((box.max.x - box.min.x) * 100).toFixed(0)} cm de brazo a brazo`],
+    ['Atlas', `${map.image.width} × ${map.image.height} px`],
+    ['Animaciones', gltf.animations.map((a) => `${CLIP_NAMES[a.name] || a.name} (${a.duration.toFixed(1)} s)`).join(', ')],
+    ['Archivo', bytes ? `v2/${c.id}.glb · ${(bytes / 1024).toFixed(0)} kB` : `v2/${c.id}.glb`],
+  ];
+  // a stool under them when the clip is seated, put where their hips are
+  const stool = new THREE.Group();
+  root.add(stool);
+  const seat = prop(new THREE.CylinderGeometry(0.19, 0.19, 0.05, 16), wood, stool);
+  const leg = prop(new THREE.CylinderGeometry(0.025, 0.035, 1, 8), wood, stool);
+  const mixer = new THREE.AnimationMixer(gltf.scene);
+  let playing; // the clip playing (null: at rest)
+  let action = null;
+  let time = 0;
+  let placeStool = false;
+  const tmp = new THREE.Vector3();
+  return {
+    ...c, id: `${c.id}-nuevo`, base: c.id, kind: 'v2', root, mesh, bones, materials, stats, used, stool,
+    atlas: map.image, clips: Object.keys(clips), height: box.max.y - box.min.y, k: i * 1.7,
+    clip: undefined, // the clip picked in the panel, over the pose's
+    playing: () => playing,
+    pose(pose, dt) {
+      const want = this.clip !== undefined ? this.clip : POSE_CLIP[pose];
+      if (want !== playing) {
+        mixer.stopAllAction();
+        playing = want;
+        time = 0;
+        action = want && clips[want] ? mixer.clipAction(clips[want]).play() : null;
+        if (!action) mesh.skeleton.pose();
+        placeStool = true;
+        updateProps();
+      }
+      if (!action) return;
+      time += dt;
+      const d = clips[playing].duration;
+      action.time = state.steps ? Math.floor((time % d) * STEP_FPS) / STEP_FPS : time % d;
+      mixer.update(0);
+      if (placeStool) {
+        placeStool = false;
+        root.updateMatrixWorld(true);
+        root.worldToLocal(bones.hips.getWorldPosition(tmp));
+        const top = Math.max(0.2, tmp.y - 0.14);
+        stool.position.set(tmp.x, 0, tmp.z);
+        seat.position.y = top - 0.025;
+        leg.scale.y = top - 0.05;
+        leg.position.y = (top - 0.05) / 2;
+      }
+    },
+    reset() { this.clip = undefined; },
+    look(look, wire) {
+      for (const m of Object.values(materials)) m.wireframe = wire;
+      mesh.material = materials[look];
+    },
+  };
+}
+
 function loadCat() {
   // two of them, one lit like at the table and one unlit like in town,
   // posed alike; only one shows at a time
@@ -233,7 +349,7 @@ function riseAt(t) {
 }
 
 // ------------------------------------------------------------ state
-const state = { pose: 'stand', look: 'lit', wire: false, spin: false, props: true, focus: null };
+const state = { pose: 'stand', look: 'lit', wire: false, spin: false, props: true, steps: false, focus: null };
 const entries = [];
 // the camera: orbiting a target; goal is where it is heading
 const view = { target: new THREE.Vector3(0, 0.9, 0), yaw: 0, pitch: 0.12, dist: 8 };
@@ -261,7 +377,7 @@ function select(id, { fly = true } = {}) {
   if (fly) {
     if (e) {
       // the whole of them in the picture, with a little room around
-      const low = e.kind === 'person' && (state.pose === 'sit' || state.pose === 'rise');
+      const low = (e.kind === 'person' && (state.pose === 'sit' || state.pose === 'rise')) || (e.kind === 'v2' && SEATED.has(e.playing()));
       const tall = (low ? 0.8 : 1.08) * e.height + 0.12;
       const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
       goal.target.set(e.root.position.x, tall * 0.5 - 0.06, e.kind === 'cat' ? 0.05 : 0);
@@ -276,17 +392,32 @@ function select(id, { fly = true } = {}) {
 function showInfo(e) {
   const info = $('#info');
   if (!e) {
-    const people = entries.filter((x) => x.kind === 'person');
+    const people = entries.filter((x) => x.kind === 'person' || x.kind === 'v2');
+    const fresh = people.filter((x) => x.kind === 'v2').length;
     info.innerHTML = `<h2>Todos</h2>
-      <p>${people.length} personajes de la mesa y el gato. Elige uno para verlo de cerca.</p>
+      <p>${people.length - fresh} personajes de la mesa${fresh ? `, ${fresh} ${fresh > 1 ? 'nuevos' : 'nuevo'} hecho con Meshy` : ''} y el gato. Elige uno para verlo de cerca.</p>
       <dl>${people.map((p) => `<dt>${p.name}</dt><dd>${p.stats[0][1]} caras · ${p.stats[4][1]}</dd>`).join('')}</dl>`;
     return;
   }
   info.innerHTML = `<h2>${e.name}</h2>
     <p class="about">${e.about}</p>
     <dl>${e.stats.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
-    ${e.kind === 'person' ? `<div class="bones">${BONE_ORDER.filter((n) => e.used.has(n)).map((n) => `<span><i style="background:#${BONE_COLOR[n].getHexString()}"></i>${BONE_NAMES[n]}</span>`).join('')}</div>
+    ${e.kind === 'v2' ? `<h2>Animación</h2><div class="row" id="clips">${[null, ...e.clips].map((n) => `<button class="paper" data-clip="${n || ''}">${n ? CLIP_NAMES[n] || n : 'De pie, en reposo'}</button>`).join('')}</div>
+    <p>Los botones de pose también las eligen: caminando y sentado.</p>` : ''}
+    ${e.kind === 'person' || e.kind === 'v2' ? `<div class="bones">${BONE_ORDER.filter((n) => e.used.has(n)).map((n) => `<span><i style="background:#${BONE_COLOR[n].getHexString()}"></i>${BONE_NAMES[n]}</span>`).join('')}</div>
     <h2>Atlas de texturas</h2><canvas id="atlas"></canvas>` : '<p>Haz clic en el gato para que maúlle.</p>'}`;
+  if (e.kind === 'v2') {
+    const mark = () => { for (const b of document.querySelectorAll('#clips button')) b.setAttribute('aria-pressed', String((b.dataset.clip || null) === e.playing())); };
+    for (const b of document.querySelectorAll('#clips button')) {
+      b.addEventListener('click', () => {
+        e.clip = b.dataset.clip || null;
+        e.pose(state.pose, 0);
+        mark();
+        select(e.id);
+      });
+    }
+    mark();
+  }
   if (e.atlas) {
     const c = $('#atlas');
     c.width = e.atlas.width;
@@ -314,6 +445,7 @@ function setLook(look) {
 
 function updateProps() {
   for (const e of entries) {
+    if (e.kind === 'v2') e.stool.visible = state.props && SEATED.has(e.playing());
     if (e.kind !== 'person') continue;
     e.stool.visible = state.props && state.pose === 'sit';
     e.bed.visible = state.props && state.pose === 'rise';
@@ -373,6 +505,7 @@ for (const b of document.querySelectorAll('#looks button')) b.addEventListener('
 $('#wire').addEventListener('change', (ev) => { state.wire = ev.target.checked; setLook(state.look); });
 $('#spin').addEventListener('change', (ev) => { state.spin = ev.target.checked; });
 $('#props').addEventListener('change', (ev) => { state.props = ev.target.checked; updateProps(); });
+$('#steps').addEventListener('change', (ev) => { state.steps = ev.target.checked; });
 
 function resize() {
   const w = stage.clientWidth;
@@ -385,7 +518,13 @@ function resize() {
 addEventListener('resize', resize);
 
 // ------------------------------------------------------------ start
-const list = [...CHARACTERS.map((c, i) => loadPerson(c, i)), Promise.resolve().then(loadCat)];
+// each Meshy model right after the one it replaces
+const list = [];
+CHARACTERS.forEach((c, i) => {
+  list.push(loadPerson(c, i));
+  for (const v of V2.filter((x) => x.id === c.id)) list.push(loadV2(v, i + 0.5));
+});
+list.push(Promise.resolve().then(loadCat));
 const loaded = await Promise.allSettled(list);
 for (const r of loaded) {
   if (r.status === 'fulfilled') entries.push(r.value);
@@ -409,8 +548,8 @@ top.position.y = -0.02;
 scene.add(counter);
 
 $('#cards').innerHTML = entries.map((e) => `<button class="card" data-id="${e.id}" aria-pressed="false">
-  ${e.kind === 'cat' ? '<span class="face cat">猫</span>' : `<img class="face" src="img/personajes/${e.id}.png" alt="">`}
-  <span><b>${e.name}</b></span></button>`).join('');
+  ${e.kind === 'cat' ? '<span class="face cat">猫</span>' : `<img class="face" src="img/personajes/${e.base || e.id}.png" alt="">`}
+  <span><b>${e.name}</b>${e.kind === 'v2' ? '<small>Meshy</small>' : ''}</span></button>`).join('');
 for (const b of document.querySelectorAll('.card')) b.addEventListener('click', () => select(b.dataset.id));
 $('.loading').remove();
 

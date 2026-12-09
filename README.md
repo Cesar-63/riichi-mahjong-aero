@@ -1096,7 +1096,9 @@ mesa 3D real para mirar las animaciones de cerca y afinarlas:
 
 `/personajes.html` (en local `http://localhost:3000/personajes.html`; no está
 enlazado desde el juego) muestra todos los modelos de personajes en 3D, en
-fila: los siete de la mesa y el gato de la ciudad.
+fila: los siete de la mesa, los nuevos hechos con Meshy (por ahora Ryuji,
+como **Ryuji nuevo**, al lado del actual; todavía no se usan en el juego) y
+el gato de la ciudad.
 
 - **Elegir uno:** con su tarjeta, con un clic sobre el modelo o con las
   flechas ← →; la cámara se acerca. **Todos en fila** (o `Esc`) vuelve a la
@@ -1114,6 +1116,11 @@ fila: los siete de la mesa y el gato de la ciudad.
   triángulos.
 - **Ficha** del elegido: caras, vértices, piezas sueltas, huesos, altura,
   ancho, peso del `.glb` y su atlas de texturas.
+- **Los modelos de Meshy** traen sus propias animaciones en vez de las poses
+  de la ciudad: caminando y sentado eligen las suyas, y su ficha tiene un
+  botón por animación (sentado, caminar, ganar, burla, perder, frotarse las
+  manos). Las sentadas le ponen un piso. **12 cuadros (PS1)** las muestra a
+  12 cuadros por segundo.
 
 ## Fichas
 
@@ -1144,7 +1151,7 @@ mortal/                  Fuentes del bot difícil (libriichi en Rust) y herramie
 public/                  Cliente (index.html, css/, js/)
 public/models/personajes/  Personajes de la mesa (glTF con esqueleto)
 public/img/personajes/   Retratos de los personajes para el lobby
-scripts/personajes/      Arma los personajes (build.py) y sus retratos (retratos.mjs)
+scripts/personajes/      Arma los personajes (build.py), sus retratos (retratos.mjs) y trae los de Meshy (importar.py)
 public/img/              Dibujos SVG del salón (lámpara, luz, humo, pared, marco, pizarra, tiza, papel arrugado, huella, chincheta)
 public/js/shared/        Modelo de fichas, lista de personajes, niveles de la racha (streak.js), reglas del duelo de sangre (blood.js), las mañas del garito (cheats.js) y registro de jugadas de la vista de transmisión (playlog.js) y qué riichi tienen cinemática (drama.js)
 public/js/blood-ui.js    Duelo de sangre en pantalla: opción, medidor, moneda, efectos
@@ -1231,6 +1238,7 @@ Componentes de terceros:
 | cannon-es 0.20 (`public/vendor/cannon-es/`, minificado) | MIT |
 | Fichas FluffyStuff | CC0 |
 | Personajes (`public/models/personajes/`, fuentes en `scripts/personajes/fuentes/`) | Propios del proyecto |
+| Personajes nuevos (`public/models/personajes/v2/`) | Propios del proyecto: diseño con ChatGPT, modelo, esqueleto y animaciones con Meshy (plan Pro) |
 
 **Contribuciones.** Para poder reutilizar el código propio en otros proyectos
 (incluso con otra licencia), las contribuciones externas se aceptan solo si su
