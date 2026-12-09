@@ -167,7 +167,7 @@ function stateNotes(v, x, id) {
 }
 
 // The cards of the table on the right edge, mine first, then in turn order.
-// Each one opens to its text.
+// Each one opens the card beside the tray (sakiViewHTML).
 export function sakiTrayHTML(v, ui) {
   const sk = v.saki;
   if (!sk || ['pick', 'end'].includes(v.phase)) return '';
@@ -178,29 +178,74 @@ export function sakiTrayHTML(v, ui) {
     const open = ui.sakiOpen === x;
     const notes = stateNotes(v, x, id);
     return `<div class="st-row${x === v.seat ? ' me' : ''}${open ? ' open' : ''}${sk.picks[x].off ? ' off' : ''}">
-        <button type="button" class="st-head" data-saki-open="${x}" aria-expanded="${open}">
+        <button type="button" class="st-head" data-saki-open="${x}" aria-expanded="${open}" title="Ver la carta">
           ${faceHTML(id)}
           <span class="st-name"><span class="who">${nameOf(v, x)} <small>${WIND_ES[v.players[x].wind]}</small></span>
           <b>${esc(SAKI_CARDS[id].name)}</b></span>
         </button>
         ${notes.length ? `<span class="st-notes">${notes.join(' · ')}</span>` : ''}
-        ${open ? `<p class="st-text">${esc(SAKI_CARDS[id].text)}${SAKI_CARDS[id].note ? `<small>${esc(SAKI_CARDS[id].note)}</small>` : ''}</p>` : ''}
       </div>`;
   }).join('');
   const left = sk.mode === 'saki' ? sk.hand.filter((c) => c !== sk.picks[v.seat].card) : [];
   const rest = sk.mode === 'saki' && left.length
-    ? `<p class="st-left">Tus otras cartas: ${left.map((c) => `<span title="${esc(SAKI_CARDS[c].text)}">${esc(cardShort(c))}</span>`).join(', ')}</p>` : '';
-  return `<div class="tray-head">Cartas <span class="jp">札</span></div>${rows}${rest}
+    ? `<p class="st-left">Tus otras cartas: ${left.map((c) => `<button type="button" data-saki-print="${c}" title="${esc(SAKI_CARDS[c].text)}">${esc(cardShort(c))}</button>`).join(', ')}</p>` : '';
+  return `<div class="tray-head">Cartas <span class="jp">札</span><small>toca una para leerla</small></div>${rows}${rest}
     <button type="button" class="st-all" data-saki-ref>Ver todas las cartas</button>`;
 }
 
-// A click on the tray: a card opens or closes; the reference opens.
+// The card of one seat, open beside the tray: the card as printed (art,
+// ability, the parlour's note), whose it is and what it is doing now. It
+// stays open while the hand is played (it does not cover the hand) and
+// steps through the four cards. ui.sakiOpen: the seat shown, or null.
+export function sakiViewHTML(v, ui) {
+  const sk = v.saki;
+  if (!sk || ['pick', 'end'].includes(v.phase) || ui.sakiOpen === null || ui.sakiOpen === undefined) return '';
+  const x = ui.sakiOpen;
+  const id = sk.picks[x].card;
+  if (!id) return '';
+  const c = SAKI_CARDS[id];
+  const notes = stateNotes(v, x, id);
+  return `<div class="saki-view sheet${x === v.seat ? ' me' : ''}" role="dialog" aria-label="Carta de ${x === v.seat ? 'tu mano' : esc(v.players[x].name)}">
+      <div class="sv-head">
+        <button type="button" class="sv-step" data-saki-step="3" aria-label="Carta anterior">‹</button>
+        <span class="sv-who">${x === v.seat ? 'Tu carta' : `Carta de ${esc(v.players[x].name)}`} <small>${WIND_ES[v.players[x].wind]} · ${esc(c.school)}</small></span>
+        <button type="button" class="sv-step" data-saki-step="1" aria-label="Carta siguiente">›</button>
+        <button type="button" class="sv-close" data-saki-shut aria-label="Cerrar">✕</button>
+      </div>
+      ${cardHTML(id)}
+      ${notes.length ? `<p class="sv-notes">${notes.join(' · ')}</p>` : ''}
+      <div class="sv-foot">
+        <button type="button" data-saki-print="${id}">Ver impresa</button>
+        <button type="button" data-saki-ref>Todas las cartas</button>
+      </div>
+    </div>`;
+}
+
+// A click on the cards of the table (tray, viewer, plaques, the chit): a
+// card opens or closes, the viewer steps or closes, a card shows as printed,
+// the reference opens.
 export function trayClick(e, v, ui, redraw) {
   const open = e.target.closest('[data-saki-open]');
   if (open) {
     const x = Number(open.dataset.sakiOpen);
     ui.sakiOpen = ui.sakiOpen === x ? null : x;
     redraw();
+    return true;
+  }
+  const step = e.target.closest('[data-saki-step]');
+  if (step && ui.sakiOpen !== null) {
+    ui.sakiOpen = (ui.sakiOpen + Number(step.dataset.sakiStep)) % 4;
+    redraw();
+    return true;
+  }
+  if (e.target.closest('[data-saki-shut]')) {
+    ui.sakiOpen = null;
+    redraw();
+    return true;
+  }
+  const print = e.target.closest('[data-saki-print]');
+  if (print) {
+    openPrinted(print.dataset.sakiPrint);
     return true;
   }
   if (e.target.closest('[data-saki-ref]')) {
@@ -216,7 +261,7 @@ export function sakiTag(v, abs) {
   if (!sk || v.phase === 'pick') return sk && v.phase === 'pick' ? `<i class="tag saki wait">${sk.picks[abs].picked ? 'carta elegida' : 'eligiendo carta'}</i>` : '';
   const id = sk.picks[abs].card;
   if (!id) return '';
-  return `<i class="tag saki${sk.picks[abs].off ? ' off' : ''}" title="${esc(SAKI_CARDS[id].name)}: ${esc(SAKI_CARDS[id].text)}">${esc(cardShort(id))}</i>`;
+  return `<i class="tag saki${sk.picks[abs].off ? ' off' : ''}" data-saki-open="${abs}" role="button" tabindex="0" title="${esc(SAKI_CARDS[id].name)}: ${esc(SAKI_CARDS[id].text)} (toca para ver la carta)">${esc(cardShort(id))}</i>`;
 }
 
 // On the paper chit: my card
@@ -225,7 +270,7 @@ export function roundSakiHTML(v) {
   if (!sk) return '';
   const id = sk.picks[v.seat].card;
   if (!id || v.phase === 'pick') return `<span class="saki-line">${CARD_OPTIONS[sk.mode][0]}</span>`;
-  return `<span class="saki-line">Tu carta: <b>${esc(SAKI_CARDS[id].name)}</b>${sk.honba ? ` · +${sk.honba} honba (Teru)` : ''}</span>`;
+  return `<span class="saki-line">Tu carta: <button type="button" class="sl-card" data-saki-open="${v.seat}" title="Ver tu carta">${esc(SAKI_CARDS[id].name)}</button>${sk.honba ? ` · +${sk.honba} honba (Teru)` : ''}</span>`;
 }
 
 // What the table says when an ability fires (a toast each), or null
@@ -274,7 +319,7 @@ export function showSakiFlash(root, v, ui) {
     const id = reveal.picks[x];
     return `<li class="${x === v.seat ? 'me' : ''}">${faceHTML(id)}<span>${nameOf(v, x)}</span><b>${esc(SAKI_CARDS[id].name)}</b></li>`;
   }).join('');
-  el.innerHTML = `<h3>Las cartas de esta mano <span class="jp">開札</span></h3><ul>${rows}</ul><p>Toca una carta a la derecha para leerla.</p>`;
+  el.innerHTML = `<h3>Las cartas de esta mano <span class="jp">開札</span></h3><ul>${rows}</ul><p>Toca una carta, sobre la mesa o a la derecha, para leerla.</p>`;
   el.classList.remove('show');
   void el.offsetWidth;
   el.classList.add('show');
@@ -307,20 +352,16 @@ export function openReference(v = null) {
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', 'Cartas Saki');
     box.addEventListener('click', (e) => {
-      const zoom = box.querySelector('.sr-zoom');
-      if (zoom && !zoom.classList.contains('hidden')) {
-        zoom.classList.add('hidden');
-        return;
-      }
       const card = e.target.closest('[data-saki-zoom]');
       if (card) {
-        showPrinted(box, card.dataset.sakiZoom);
+        openPrinted(card.dataset.sakiZoom);
         return;
       }
       if (e.target === box || e.target.closest('[data-saki-close]')) box.classList.add('hidden');
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') box.classList.add('hidden');
+      const print = document.getElementById('saki-print');
+      if (e.key === 'Escape' && !(print && !print.classList.contains('hidden'))) box.classList.add('hidden');
     });
     document.body.appendChild(box);
   }
@@ -341,22 +382,49 @@ export function openReference(v = null) {
   box.querySelector('[data-saki-close]').focus();
 }
 
-// The card as it was printed (art and text of the Spanish edition), big
-function showPrinted(box, id) {
-  let zoom = box.querySelector('.sr-zoom');
+// The card as it was printed (art and text of the Spanish edition), big,
+// over everything (the game, the reference, the replay). A click or Escape
+// closes it.
+export function openPrinted(id) {
+  let zoom = document.getElementById('saki-print');
   if (!zoom) {
     zoom = document.createElement('div');
+    zoom.id = 'saki-print';
     zoom.className = 'sr-zoom';
-    box.appendChild(zoom);
+    zoom.setAttribute('role', 'dialog');
+    zoom.addEventListener('click', () => zoom.classList.add('hidden'));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') zoom.classList.add('hidden');
+    });
+    document.body.appendChild(zoom);
   }
   const c = SAKI_CARDS[id];
+  zoom.setAttribute('aria-label', c.name);
   zoom.innerHTML = `<img src="${cardArt(id)}" alt="${esc(c.name)}: ${esc(c.text)}"><p>Carta impresa${c.note ? ` · en este salón: ${esc(c.note)}` : ''} · toca para cerrar</p>`;
   zoom.classList.remove('hidden');
 }
 
+// The cards of a hand in the replay's panel (repeticion.html): every seat's
+// card with its state; each one shows as printed. The replay sees all four.
+export function replaySakiHTML(v) {
+  const sk = v && v.saki;
+  if (!sk) return '';
+  if (v.phase === 'pick' || !sk.picks.some((p) => p.card)) return `<p class="rp-saki-wait">${CARD_OPTIONS[sk.mode][0]}: eligiendo cartas…</p>`;
+  return `<div class="rp-saki-head">Cartas de la mano <span class="jp">札</span></div>` + [0, 1, 2, 3].map((x) => {
+    const id = sk.picks[x].card;
+    if (!id) return '';
+    const notes = stateNotes({ ...v, seat: -1 }, x, id);
+    return `<button type="button" class="rp-saki-row${sk.picks[x].off ? ' off' : ''}" data-saki-print="${id}" title="${esc(SAKI_CARDS[id].text)}">
+        ${faceHTML(id)}
+        <span><small>${esc(v.players[x].name)} · ${WIND_ES[v.players[x].wind]}</small><b>${esc(SAKI_CARDS[id].name)}</b>
+        <em>${esc(SAKI_CARDS[id].text)}</em>${notes.length ? `<i>${notes.join(' · ')}</i>` : ''}</span>
+      </button>`;
+  }).join('');
+}
+
 // the cards that act as buttons answer the keyboard too
 document.addEventListener('keydown', (e) => {
-  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-saki-card], [data-saki-zoom]')) {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-saki-card], [data-saki-zoom], i[data-saki-open]')) {
     e.preventDefault();
     e.target.click();
   }

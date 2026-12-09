@@ -2500,9 +2500,9 @@ body:has(#city:not(.hidden) .city-hud:not(.hidden)) #report-btn { top: 64px; bot
 @media (max-height: 520px) {
   .saki-pick { top: 2%; max-height: calc(100vh - 84px); }
   .sp-cards, .sp-cards.n2, .sp-cards.n1 { grid-template-columns: repeat(2, minmax(0, 380px)); }
-  .saki-pick .saki-card { flex-direction: row; }
-  .saki-pick .saki-card .sc-art { flex: none; align-self: flex-start; width: 30%; aspect-ratio: 790 / 720; object-position: 50% 50%; border-radius: 1.4cqw 0 0 1.4cqw; }
-  .saki-pick .saki-card .sc-panel {
+  :is(.saki-pick, .saki-view) .saki-card { flex-direction: row; }
+  :is(.saki-pick, .saki-view) .saki-card .sc-art { flex: none; align-self: flex-start; width: 30%; aspect-ratio: 790 / 720; object-position: 50% 50%; border-radius: 1.4cqw 0 0 1.4cqw; }
+  :is(.saki-pick, .saki-view) .saki-card .sc-panel {
     flex: 1;
     min-height: 27cqw;
     margin: 0;
@@ -2510,7 +2510,7 @@ body:has(#city:not(.hidden) .city-hud:not(.hidden)) #report-btn { top: 64px; bot
     border-image: url(../img/saki/panel.webp) 60 28 85 fill / 4.4cqw 2cqw 6.2cqw stretch;
     border-radius: 0 1.4cqw 1.4cqw 0;
   }
-  .saki-pick .saki-card .sc-text { font-size: 12px; }
+  :is(.saki-pick, .saki-view) .saki-card .sc-text { font-size: 12px; }
   .saki-pick .saki-card .sc-param { font-size: 16px; }
   .saki-pick.picked { width: min(440px, calc(100vw - 24px)); }
   .saki-pick.picked .saki-card { width: 100%; }
@@ -2545,10 +2545,10 @@ body:has(#city:not(.hidden) .city-hud:not(.hidden)) #report-btn { top: 64px; bot
 .st-notes { padding: 0 8px 4px; font-size: 12px; color: var(--ink-soft); }
 .st-notes em { font-style: normal; color: var(--red-ink); font-weight: 700; }
 .st-notes em.off { color: #6d665a; }
-.st-text { margin: 0; padding: 4px 8px 6px; font-size: 12px; line-height: 1.3; border-top: 1px dashed #a8976c; }
-.st-text small { display: block; margin-top: 3px; color: var(--ink-soft); font-style: italic; }
+.st-row.open { outline: 2px solid var(--gold); }
+.saki-tray .tray-head small { display: block; font-family: var(--f-body); font-size: 11px; opacity: .85; }
 .st-left { margin: 2px 0 0; font-size: 12px; color: var(--cream); text-shadow: var(--glow-dark); }
-.st-left span { text-decoration: underline dotted; cursor: help; }
+.st-left button { padding: 0; font: inherit; color: inherit; background: none; border: 0; text-decoration: underline dotted; cursor: zoom-in; text-shadow: inherit; }
 .st-all { align-self: center; padding: 2px 6px; font-size: 12px; color: var(--cream); background: none; border: 0; text-decoration: underline; cursor: pointer; text-shadow: var(--glow-dark); }
 @media (max-width: 760px), (max-height: 520px) {
   #hud3d .saki-tray { width: 140px; right: 6px; gap: 3px; }
@@ -2558,9 +2558,61 @@ body:has(#city:not(.hidden) .city-hud:not(.hidden)) #report-btn { top: 64px; bot
 
 /* the card on the plaques and the paper chit */
 .tag.saki { color: #f6efdb; background: #8e2620; padding: 1px 5px; white-space: nowrap; }
+#hud3d .tag.saki:not(.wait) { pointer-events: auto; cursor: pointer; }
+#hud3d .tag.saki:not(.wait):hover { background: #b0322a; }
+#hud3d .saki-line .sl-card { pointer-events: auto; padding: 0; font: inherit; font-weight: 700; color: var(--red-ink); background: none; border: 0; text-decoration: underline dotted; cursor: pointer; }
 .tag.saki.off { background: #6d665a; text-decoration: line-through; }
 .tag.saki.wait { background: #5b4a2a; font-style: italic; }
 .saki-line b { font-weight: 700; }
+
+/* one card open beside the tray (a click on the tray, a plaque, the chit or
+   the card on the felt): it stays while the hand is played */
+#hud3d .saki-view-slot { pointer-events: auto; }
+.saki-view {
+  position: absolute;
+  right: 232px;
+  top: 50%;
+  z-index: 6;
+  translate: 0 -50%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 252px;
+  max-height: calc(100vh - 150px);
+  overflow-y: auto;
+  padding: 8px 10px 10px;
+}
+.saki-view.me { box-shadow: inset 0 -4px 0 var(--gold), 0 8px 14px rgba(0, 0, 0, .5); }
+.sv-head { display: flex; align-items: center; gap: 4px; }
+.sv-who { flex: 1; font-family: var(--f-title); font-size: 17px; line-height: 1.1; text-align: center; }
+.sv-who small { display: block; font-family: var(--f-body); font-size: 11px; color: var(--ink-soft); }
+.sv-head button { flex: none; width: 26px; height: 26px; padding: 0; font: inherit; font-size: 18px; line-height: 1; color: var(--ink); background: #efe4c3; border: 1px solid #9c8a5e; border-radius: 13px; cursor: pointer; }
+.sv-head .sv-close { font-size: 14px; }
+.sv-notes { margin: 0; font-size: 12px; text-align: center; color: var(--ink-soft); }
+.sv-notes em { font-style: normal; font-weight: 700; color: var(--red-ink); }
+.sv-notes em.off { color: #6d665a; }
+.sv-foot { display: flex; justify-content: center; gap: 12px; }
+.sv-foot button { padding: 0; font: inherit; font-size: 13px; color: var(--ink); background: none; border: 0; text-decoration: underline; cursor: pointer; }
+@media (max-width: 760px), (max-height: 520px) {
+  .saki-view { right: 152px; width: 220px; padding: 6px 8px; }
+}
+@media (max-height: 520px) {
+  .saki-view { width: min(380px, calc(100vw - 230px)); max-height: calc(100vh - 20px); top: 50%; }
+}
+
+/* the replay's panel: the four cards of the hand */
+#rp-saki { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+#rp-saki.hidden { display: none; }
+.rp-saki-head { font-family: var(--f-title); font-size: 17px; }
+.rp-saki-wait { margin: 0; font-size: 13px; font-style: italic; }
+.rp-saki-row { display: flex; align-items: flex-start; gap: 8px; padding: 4px 6px; font: inherit; color: var(--ink); text-align: left; background: var(--paper-grain), var(--paper); border: 0; border-left: 4px solid var(--red); border-radius: 2px; cursor: zoom-in; }
+.rp-saki-row.off { opacity: .6; }
+.rp-saki-row > span { display: flex; flex-direction: column; min-width: 0; }
+.rp-saki-row small { font-size: 11px; color: var(--ink-soft); }
+.rp-saki-row b { font-family: var(--f-title); font-weight: 400; font-size: 15px; }
+.rp-saki-row em { font-size: 12px; font-style: normal; line-height: 1.25; }
+.rp-saki-row i { font-size: 11px; color: var(--red-ink); }
+.rp-saki-row i em { font-weight: 700; }
 
 /* face down, Choe's swap, the "+ Ron al anterior" */
 .act.facedown { box-shadow: inset 0 1px 0 #fffaea, inset 0 -3px 0 #2c4a7a, 0 4px 6px rgba(0, 0, 0, .45); }
@@ -2612,7 +2664,7 @@ body:has(#city:not(.hidden) .city-hud:not(.hidden)) #report-btn { top: 64px; bot
 .sr-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; align-items: start; }
 .sr-cards .saki-card.in-play { filter: drop-shadow(0 0 3px var(--gold)) drop-shadow(0 0 3px var(--gold)); }
 .sr-tip { margin: 8px 0 0; font-size: 12px; color: var(--ink-soft); }
-.sr-zoom { position: fixed; inset: 0; z-index: 2; display: grid; place-items: center; align-content: center; gap: 8px; padding: 16px; background: rgba(8, 6, 4, .8); cursor: zoom-out; }
+.sr-zoom { position: fixed; inset: 0; z-index: 45; display: grid; place-items: center; align-content: center; gap: 8px; padding: 16px; background: rgba(8, 6, 4, .8); cursor: zoom-out; }
 .sr-zoom.hidden { display: none; }
 .sr-zoom img { max-width: min(520px, 100%); max-height: calc(100vh - 80px); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .7); }
 .sr-zoom p { max-width: 520px; margin: 0; font-size: 13px; color: var(--cream); text-align: center; }

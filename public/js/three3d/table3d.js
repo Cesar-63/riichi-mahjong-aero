@@ -12,6 +12,7 @@ import { createHand3D } from './hand3d.js';
 import { createHallucinations } from './hallucinate.js';
 import { createBloodMachines } from './bloodmachine.js';
 import { createTableCat } from './tablecat.js';
+import { createSakiCards } from './sakicards.js';
 import { createCinema } from './cinema.js';
 import {
   createGestures, GESTURE_SECS, orugaRow, orugaTile, tsubameWall, tsubameHand, tsumikomiStack, loadedDie,
@@ -57,7 +58,7 @@ const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
 // signal (optional AbortSignal): aborting it removes the window listeners;
 // the lab also calls destroy() to free the renderer
-export function createTable3D(container, { onPick, signal } = {}) {
+export function createTable3D(container, { onPick, onSakiCard, signal } = {}) {
   const world = createWorld(container, { signal });
   const { THREE, scene, camera, renderer, RoundedBoxGeometry } = world;
   // the players at the table (characters.js); a view without characters
@@ -171,6 +172,8 @@ export function createTable3D(container, { onPick, signal } = {}) {
 
   // Blood duel: a blood drawing machine beside every duelist (bloodmachine.js)
   const machines = createBloodMachines({ scene, onTick: world.onTick, place });
+  // Saki cards: each player's card on the felt; a click opens it big (sakicards.js)
+  const sakiCards = createSakiCards({ scene, camera, renderer, onTick: world.onTick, qSeat, signal, onOpen: (abs, id) => onSakiCard && onSakiCard(abs, id) });
 
   // ------------------------------------------------------------- motion
   // Tiles travel at a steady speed along straight segments, no easing. A
@@ -2180,6 +2183,7 @@ export function createTable3D(container, { onPick, signal } = {}) {
       // (#112) what each one had lost before the hand's payment
       if (v.blood && v.phase !== 'result') bloodSeen = { key: resultKey(v), lost: v.blood.lost.slice() };
       machines.update(v, relOf);
+      sakiCards.update(v, relOf);
       // glass tiles or not: the tiles made the other way go
       if (kit.setWashizu(isWashizu(v))) {
         dropObjects();

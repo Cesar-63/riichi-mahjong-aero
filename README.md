@@ -539,12 +539,22 @@ fichas normales y sin mañas.
   izquierda y el texto al lado, para que se lea entero sobre la mano. En el
   mazo completo, tocar una carta la muestra tal como fue impresa.
 
-**Durante la mano.** La bandeja **Cartas · 札** del borde derecho muestra la
-carta de cada jugador (tocarla abre su texto) y su estado: el duelo de Megan,
-los dora perdidos de Kuro, el boca abajo ya usado de Nodoka, el turno extra
-en curso. **Ver todas las cartas** (también en el menú de la partida y en el
-lobby) abre el mazo entero. Las placas de los rivales llevan el nombre de su
-carta, y la papeleta, el de la tuya. Cada habilidad que se dispara se avisa
+**Durante la mano.** La carta de cada jugador queda **sobre la mesa**, en el
+paño a su izquierda (entre su río y el del jugador anterior), mirando a su
+dueño: es una copia liviana de la carta impresa. Mientras se elige, la carta
+ya elegida espera boca abajo; cuando los cuatro eligieron, se dan vuelta.
+**Tocar una carta de la mesa la abre en grande**, en alta resolución, al lado
+de la bandeja: el retrato, la habilidad, la aclaración del salón, de quién es
+y qué está haciendo ahora; con ‹ › se pasa a la de los demás, y **Ver
+impresa** la muestra tal como fue impresa. Queda abierta mientras se juega
+(no tapa la mano) hasta cerrarla con ✕. La abren también la bandeja
+**Cartas · 札** del borde derecho, el nombre de la carta en la placa de cada
+rival y **Tu carta** en la papeleta. La bandeja muestra además el estado de
+cada carta: el duelo de Megan, los dora perdidos de Kuro, el boca abajo ya
+usado de Nodoka, el turno extra en curso. **Ver todas las cartas** (también en
+el menú de la partida y en el lobby) abre el mazo entero. En la
+**repetición**, las cartas están sobre la mesa y en el panel, con su texto, y
+cada una se abre como fue impresa. Cada habilidad que se dispara se avisa
 (turno extra, honba de Teru, tsumogiri castigado por Koromo, apuesta de
 Aislinn, cobro de Jun, cambio de Choe, fin del duelo…).
 
@@ -1381,7 +1391,7 @@ mortal/                  Fuentes del bot difícil (libriichi en Rust) y herramie
 public/                  Cliente (index.html, css/, js/)
 public/models/personajes/  Personajes de la mesa (glTF con esqueleto)
 public/img/personajes/   Retratos de los personajes para el lobby
-public/img/saki/         Cartas Saki recortadas de las hojas impresas: la carta entera, su parte de arriba, el retrato redondo y el pergamino del texto
+public/img/saki/         Cartas Saki recortadas de las hojas impresas: la carta entera, una copia liviana para la mesa 3D (-sm), su parte de arriba, el retrato redondo y el pergamino del texto
 scripts/personajes/      Arma los personajes (build.py), sus retratos (retratos.mjs) y trae los de Meshy (importar.py)
 public/img/              Dibujos SVG del salón (lámpara, luz, humo, pared, marco, pizarra, tiza, papel arrugado, huella, chincheta)
 public/js/shared/        Modelo de fichas, lista de personajes, niveles de la racha (streak.js), reglas del duelo de sangre (blood.js), las mañas del garito (cheats.js), las cartas Saki (saki.js) y registro de jugadas de la vista de transmisión (playlog.js), qué riichi tienen cinemática (drama.js) y las frases del comentarista (commentary.js)
@@ -1389,7 +1399,7 @@ public/js/blood-ui.js    Duelo de sangre en pantalla: opción, medidor, moneda, 
 public/js/cheats-ui.js   Modo garito en pantalla: opción, bandeja de mañas, acusación, selector de la oruga
 public/js/relay-ui.js    Modo Tōzai en pantalla: relevo en las placas, la papeleta y el aviso al cambiar
 public/js/saki-ui.js     Cartas Saki en pantalla: opción, hoja para elegir, bandeja de cartas, avisos y el mazo
-public/js/three3d/       Mesa 3D (three.js); tuning.js: velocidades, tiempos y luz; climate.js: climas de la racha; hallucinate.js: alucinaciones del duelo de sangre; bloodmachine.js: sus máquinas de sangre; gestures.js: gestos de las mañas del garito; payments.js: pago con palitos (física); sticks.js: palitos del cajón y quién le paga a quién
+public/js/three3d/       Mesa 3D (three.js); tuning.js: velocidades, tiempos y luz; climate.js: climas de la racha; hallucinate.js: alucinaciones del duelo de sangre; bloodmachine.js: sus máquinas de sangre; sakicards.js: las cartas Saki sobre el paño; gestures.js: gestos de las mañas del garito; payments.js: pago con palitos (física); sticks.js: palitos del cajón y quién le paga a quién
 public/repeticion.html   Ver partidas: repetición y espectador en vivo (js/replay.js)
 public/js/report.js      El letrero de reportes: pantallazo, estado del cliente, errores y la hoja
 public/reportes.html     Lectura de los reportes (js/reports-admin.js), con REPORTS_KEY

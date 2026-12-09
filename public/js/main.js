@@ -12,7 +12,7 @@ import {
 import { CHEAT_OPTIONS, cheatButtons, trayHTML, orugaHTML, cheatNews } from './cheats-ui.js';
 import { initReports, noteView } from './report.js';
 import {
-  CARD_OPTIONS, cardsButtons, cardsLabel, pickHTML, pickClick, sakiTrayHTML, trayClick, sakiTag, roundSakiHTML,
+  CARD_OPTIONS, cardsButtons, cardsLabel, pickHTML, pickClick, sakiTrayHTML, sakiViewHTML, trayClick, sakiTag, roundSakiHTML,
   sakiNews, showSakiFlash, openReference,
 } from './saki-ui.js';
 import {
@@ -544,6 +544,11 @@ function ensure3d() {
       const t = m.createTable3D($('#stage3d'), {
         // a click on one of my 3D hand tiles
         onPick: (id) => discard(id),
+        // a click on a Saki card lying on the felt: it opens beside the tray
+        onSakiCard: (abs) => {
+          state.ui.sakiOpen = state.ui.sakiOpen === abs ? null : abs;
+          if (state.view) showGame(state.view);
+        },
       });
       t.setCallouts([...document.querySelectorAll('#hud3d .callout')]);
       t.setOneClick(state.ui.oneClick);
@@ -732,6 +737,7 @@ function renderHud(v, ui) {
   // Saki cards: the pick sheet, then the cards of the table
   setIfChanged(hud.querySelector('.saki-slot'), pickHTML(v, ui));
   setIfChanged(hud.querySelector('.saki-tray'), sakiTrayHTML(v, ui));
+  setIfChanged(hud.querySelector('.saki-view-slot'), sakiViewHTML(v, ui));
   setIfChanged(hud.querySelector('.furiten-slot'), v.furiten ? '<span class="furiten">Furiten <i class="jp">振聴</i></span>' : '');
   const asks = [];
   if (v.relay) {
