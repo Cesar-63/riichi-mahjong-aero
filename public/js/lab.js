@@ -9,6 +9,7 @@ import { TUNING, TUNING_INFO, TUNING_DEFAULTS } from './three3d/tuning.js';
 import { applyBloodScreen, showCoinTosses } from './blood-ui.js';
 import { bloodStage } from './shared/blood.js';
 import { describeStep } from './shared/playlog.js';
+import { showRelayFlash, relayInfoHTML, benchNoteHTML } from './relay-ui.js';
 import { NEW_MODELS } from './shared/characters.js';
 import { newModelsOn, setNewModels } from './models.js';
 
@@ -67,7 +68,8 @@ function start() {
   $('#lab-log').classList.toggle('hidden', !(broadcastOn() && $('#lab-playlog').checked));
   // calls already made before the scene starts are not shouted
   const first = scene.steps[0].view;
-  ui = { lastEvent: Math.max(0, ...first.events.map((e) => e.id)), coinSeen: null, deathShown: false };
+  ui = { lastEvent: Math.max(0, ...first.events.map((e) => e.id)), coinSeen: null, deathShown: false, relayN: null };
+  showRelay(null);
   t0 = clock.t;
   next = 0;
   nextVision = 0;
@@ -89,6 +91,21 @@ function showBlood(v) {
   showCoinTosses(v, ui);
 }
 
+// Tōzai (#74): the notice when a seat changes hands, and the bench note
+// (as the game shows them over the table)
+function showRelay(v) {
+  const note = stage.querySelector('.lab-relay');
+  const flash = stage.querySelector('.relay-flash');
+  if (!v || !v.relay) {
+    note.innerHTML = '';
+    flash.innerHTML = '';
+    flash.className = 'relay-flash';
+    return;
+  }
+  showRelayFlash(stage, v, ui);
+  note.innerHTML = v.bench ? benchNoteHTML(v) : relayInfoHTML(v);
+}
+
 // jump to a moment: replay from the start, fast
 function seek(ms) {
   start();
@@ -105,6 +122,7 @@ function frame() {
       table.update(v, ui);
       showCallouts(stage, v, ui);
       showBlood(v);
+      showRelay(v);
       lastView = v;
       next++;
     }

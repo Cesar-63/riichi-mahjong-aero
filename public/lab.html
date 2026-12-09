@@ -43,6 +43,11 @@
     #lab-stage { position: fixed; left: 0; top: 0; bottom: 0; right: 360px; }
     #lab-stage .callouts { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
     #lab-stage.cinema .callouts { visibility: hidden; }
+    /* Tōzai: the bench note and my turn at the seat, as over the game's hand */
+    #lab-stage .lab-relay { position: absolute; left: 16px; bottom: 150px; z-index: 5; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none; font-size: 14px; font-weight: 700; }
+    #lab-stage .lab-relay > span { padding: 4px 8px; color: var(--ink); background: var(--paper); box-shadow: 0 3px 5px rgba(0, 0, 0, .45); }
+    #lab-stage .lab-relay .bench-note { color: #fff; background: #5b4a2a; }
+    #lab-stage .lab-relay .bench-note + span { margin-top: -4px; }
     #lab-panel {
       position: fixed;
       top: 0;
@@ -132,6 +137,8 @@
       <div class="callout" data-seat="2"></div><div class="callout" data-seat="3"></div>
     </div>
     <ol id="lab-log" class="hidden" aria-label="Registro de jugadas"></ol>
+    <div class="relay-flash" aria-live="polite"></div>
+    <div class="lab-relay"></div>
     <div class="cat-bubble" aria-live="polite"><p></p></div>
   </div>
   <aside id="lab-panel">

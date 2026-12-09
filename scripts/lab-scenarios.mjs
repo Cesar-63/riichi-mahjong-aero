@@ -504,6 +504,64 @@ function coinScene(lands) {
   scenes.push({ id: 'garito-dice', name: 'Garito: dados cargados', note: 'El rival de la izquierda armó su muro y cargó los dados (tsumikomi): al terminar el reparto empuja y alinea su fila del muro, y un dado salta y se da vuelta en su sitio.', steps: [{ at: 0, view: before }, { at: 400, view: after }], length: 3600 });
 }
 
+// ------------------------------------------------------------ Tōzai
+// Eight players, a pair in each seat (#74), relief every 3 discards. You
+// watch from the bench of your seat while Beto plays it; the rival across
+// changes hands first ("Entra Bot 5"), then your seat: "¡Te toca!", your
+// character sits down and the hand is yours. The relay part of the view is
+// built here as server/handler.js builds it.
+{
+  const g = Game.create(NAMES, {}, seeded(12));
+  const every = 3;
+  const seats = [
+    { pair: 'E1', active: ['Beto', 'tatsuo'], bench: ['Tú', 'shiro'], count: 0 },
+    { pair: 'E2', active: ['Bot 2', 'momo'], bench: ['Bot 3', 'ryuji'], count: 0 },
+    { pair: 'W1', active: ['Bot 4', 'genzo'], bench: ['Bot 5', 'michihime'], count: 1 },
+    { pair: 'W2', active: ['Bot 6', 'kaito'], bench: ['Bot 7', 'tatsuo'], count: 0 },
+  ];
+  const pairNames = seats.map((x) => `${x.active[0]} y ${x.bench[0]}`);
+  let last = null;
+  let n = 0;
+  const tozai = (v) => {
+    const bench = seats[0].bench[0] === 'Tú';
+    v.players.forEach((p, i) => Object.assign(p, { name: seats[i].active[0], character: seats[i].active[1], team: i < 2 ? 'E' : 'W', bot: seats[i].active[0] !== 'Tú' && seats[i].active[0].startsWith('Bot') }));
+    v.relay = {
+      every,
+      seats: seats.map((x, i) => ({ pair: x.pair, pairName: pairNames[i], bench: x.bench[0], benchBot: x.bench[0].startsWith('Bot'), left: every - x.count })),
+      last,
+    };
+    v.bench = bench;
+    if (bench) {
+      v.options = null;
+      v.partner = { seat: 0, bench: true, ...g.handOf(0), myRequest: null, myNoRiichi: false };
+    }
+    return v;
+  };
+  const steps = [];
+  let at = 0;
+  const add = (gap) => {
+    steps.push({ at, view: tozai(view(g)) });
+    at += gap;
+  };
+  add(1200);
+  for (let turn = 0; turn < 13; turn++) {
+    const seat = g.s.k.turn;
+    tsumogiri(g, seat);
+    passAll(g);
+    const x = seats[seat];
+    x.count++;
+    let swapped = false;
+    if (x.count >= every) {
+      x.count = 0;
+      [x.active, x.bench] = [x.bench, x.active];
+      last = { n: ++n, seat, in: x.active[0], out: x.bench[0], at: 0 };
+      swapped = true;
+    }
+    add(swapped ? 3600 : 800);
+  }
+  scenes.push({ id: 'tozai-relay', name: 'Tōzai: el relevo', note: 'Modo Tōzai, relevo cada 3 descartes. Miras desde la banca la mano de tu pareja mientras juega Beto (nota abajo: "En la banca"). Primero cambia el asiento de enfrente ("Entra Bot 5"); al tercer descarte de Beto entras tú: "¡Te toca!", tu personaje se sienta y la mano es tuya. Después cambia el de tu derecha.', steps, length: at + 800, cast: ['tatsuo', 'momo', 'genzo', 'kaito'] });
+}
+
 mkdirSync(new URL('../public/lab/', import.meta.url), { recursive: true });
 const out = new URL('../public/lab/scenarios.json', import.meta.url);
 writeFileSync(out, JSON.stringify({ scenes }));

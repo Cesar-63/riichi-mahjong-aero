@@ -47,10 +47,25 @@ const SEATS = [0, 1, 2, 3];
 
 export { deadSlot };
 
+// The fields of an action worth keeping in the record (a client may send more).
+const ACT_FIELDS = ['type', 'tile', 't', 'tiles', 'call', 'kind', 'give', 'take', 'target'];
+const cleanAction = (a) => Object.fromEntries(ACT_FIELDS.filter((f) => a[f] !== undefined).map((f) => [f, a[f]]));
+
 export class Game {
-  constructor(state, rng = cryptoRandom) {
+  // record: false for a hand played again from its record (replay.js),
+  // which must not record itself. time: when the next move happens (ms),
+  // set by the server; the record keeps it for the delayed spectators.
+  constructor(state, rng = cryptoRandom, { record = true } = {}) {
     this.s = state;
-    this.rng = rng;
+    this.recording = record;
+    this.time = null;
+    // every random number of a hand goes into its record: with them and
+    // the moves, the hand can be played again exactly (replay.js)
+    this.rng = () => {
+      const v = rng();
+      if (this.recording && this.s.rec) this.s.rec.rng.push(v);
+      return v;
+    };
   }
 
   static create(names, config = {}, rng = cryptoRandom) {
@@ -119,6 +134,30 @@ export class Game {
     if (this.s.events.length > 12) this.s.events.shift();
   }
 
+  // The record of the game (#67), one hand at a time. s.rec is the hand
+  // being played: the state before its deal (start), the random numbers it
+  // used (rng) and every move (acts: { seat, a, t }); with them replay.js
+  // plays it again. A hand closed goes to s.recs, which the server empties
+  // into the store; it keeps its mjai log and its result too.
+  openRecord() {
+    if (!this.recording) return;
+    const s = this.s;
+    this.closeRecord();
+    const { k, rec, recs, events, result, next, ...rest } = s;
+    s.rec = { n: s.recN || 0, t0: this.time, start: JSON.parse(JSON.stringify(rest)), rng: [], acts: [] };
+    s.recN = (s.recN || 0) + 1;
+  }
+
+  closeRecord() {
+    const s = this.s;
+    if (!this.recording || !s.rec) return;
+    const r = s.rec;
+    r.mjai = s.k ? s.k.mjai : [];
+    r.result = s.result ? (({ ready, ...x }) => x)(s.result) : null;
+    (s.recs || (s.recs = [])).push(r);
+    s.rec = null;
+  }
+
   // Full mjai event log of the current kyoku (k.mjai), what the bots read.
   // A hand saved before the log existed starts one mid-way.
   log(e) {
@@ -145,6 +184,7 @@ export class Game {
   // ---------------------------------------------------------------- kyoku
 
   startKyoku() {
+    this.openRecord();
     const tiles = Array.from({ length: 136 }, (_, i) => i);
     for (let i = tiles.length - 1; i > 0; i--) {
       const j = Math.floor(this.rng() * (i + 1));
@@ -501,7 +541,29 @@ export class Game {
 
   // -------------------------------------------------------------- actions
 
+  // A move, recorded before it is made (a move may start the next hand,
+  // whose record it does not belong to) and taken back if it is illegal.
   act(seat, a) {
+    const rec = this.recording ? this.s.rec : null;
+    const mark = rec && { acts: rec.acts.length, rng: rec.rng.length };
+    if (rec) {
+      const last = rec.acts.length ? rec.acts[rec.acts.length - 1].t : rec.t0;
+      // in the order they were made, even when the server catches up late
+      const t = this.time === null ? undefined : Math.max(this.time, last ?? -Infinity);
+      rec.acts.push(t === undefined ? { seat, a: cleanAction(a) } : { seat, a: cleanAction(a), t });
+    }
+    try {
+      return this.move(seat, a);
+    } catch (e) {
+      if (rec) {
+        rec.acts.length = mark.acts;
+        rec.rng.length = mark.rng;
+      }
+      throw e;
+    }
+  }
+
+  move(seat, a) {
     const s = this.s;
     const k = s.k;
     if (a.type === 'cheat') return this.cheat(seat, a);
@@ -982,9 +1044,17 @@ export class Game {
   end() {
     this.s.phase = 'end';
     this.event({ type: 'end' });
+    this.closeRecord();
   }
 
   // ---------------------------------------------------------------- tricks
+
+  // The discards (riichi ones included) made after event `id`, from hand to
+  // hand: Tōzai counts them to swap a seat's players (#74). The events kept
+  // are the last few, so it is asked after every action.
+  discardsAfter(id) {
+    return this.s.events.filter((e) => e.id > id && (e.type === 'discard' || e.type === 'riichi'));
+  }
 
   // discards made so far this hand (the clock of the accusation windows)
   discardTotal() {

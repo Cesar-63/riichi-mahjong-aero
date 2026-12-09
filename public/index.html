@@ -38,6 +38,10 @@
           <span class="mark" aria-hidden="true"></span>
           <span class="txt"><b>Por equipos</b><small>2 contra 2 · ves la mano de tu compañero</small></span>
           <span class="jp">団体戦</span></label>
+        <label><input type="radio" name="mode" value="tozai">
+          <span class="mark" aria-hidden="true"></span>
+          <span class="txt"><b>Tōzai</b><small>Este contra Oeste · 8 por parejas, relevo cada pocos descartes</small></span>
+          <span class="jp">東西戦</span></label>
         <label><input type="radio" name="mode" value="practice">
           <span class="mark" aria-hidden="true"></span>
           <span class="txt"><b>Práctica</b><small>Contra bots, normales o difíciles</small></span>
@@ -50,7 +54,14 @@
       <div class="fields">
         <label><span class="chalk">Tu nombre</span><input id="name" maxlength="16" autocomplete="nickname"></label>
         <label class="room-field"><span class="chalk">Sala</span><input id="room" maxlength="24" placeholder="publica"></label>
-        <label class="mate-field check"><input type="checkbox" id="practice-mate"><span class="chalk">Con Bot 1 de compañero (por equipos)</span></label>
+        <div class="mate-field" role="group" aria-labelledby="mate-label">
+          <span class="chalk" id="mate-label">Bot 1 en práctica</span>
+          <div class="chalk-opts" id="mate-opts"></div>
+        </div>
+        <div class="timing-field relay-field" role="group" aria-labelledby="relay-label">
+          <span class="chalk" id="relay-label">Relevo <small>(Tōzai: cada cuántos descartes se cambian los de cada pareja)</small></span>
+          <div class="chalk-opts" id="relay-opts"></div>
+        </div>
         <div class="bots-field" role="group" aria-labelledby="bots-label">
           <span class="chalk" id="bots-label">Nivel de los bots <small>(práctica y al rellenar con bots)</small></span>
           <div class="bot-levels">
@@ -149,12 +160,14 @@
             <span class="here">Estás aquí</span>
           </section>
         </div>
+        <div class="pairs hidden"></div>
         <p id="unassigned"></p>
         <div id="w-char" class="char-picker" role="group" aria-label="Tu personaje"></div>
         <div id="w-timing" role="group" aria-label="Tiempo por jugada"></div>
         <div id="w-wall" role="group" aria-label="Muro"></div>
         <div id="w-tiles" role="group" aria-label="Fichas"></div>
         <div id="w-blood" role="group" aria-label="Sangre"></div>
+        <div id="w-relay" role="group" aria-label="Relevo"></div>
         <div class="w-actions">
           <button id="ready" class="paper" type="button">Estoy listo</button>
           <button id="start" class="paper seal hidden" type="button"><span class="es">Comenzar</span><span class="jp">開始</span></button>
@@ -190,6 +203,7 @@
       </div>
       <div id="scores3d" class="hidden" role="dialog" aria-label="Puntos de la mesa"></div>
       <div class="ask"></div>
+      <div class="relay-flash" aria-live="polite"></div>
       <div class="tricks" role="group" aria-label="Mañas"></div>
       <div class="oruga-slot"></div>
       <div class="actions"></div>
