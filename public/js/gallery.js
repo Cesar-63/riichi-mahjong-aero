@@ -35,10 +35,13 @@ const BONE_COLOR = Object.fromEntries(BONE_ORDER.map((n, i) => [n, new THREE.Col
 // clips the pose buttons play (null: standing at rest), and which are seated
 const V2 = [
   { id: 'ryuji', name: 'Ryuji nuevo', about: 'Hecho con ChatGPT y Meshy: terno blanco, jopo y la cicatriz. Piel suave y animaciones de Meshy' },
+  // not at the table yet (#132): after everybody
+  { id: 'luchador', name: 'Luchador', about: 'De prueba, hecho con ChatGPT y Meshy: enmascarado y musculoso, con las animaciones de su llave', alone: true },
 ];
 const POSE_CLIP = { stand: null, walk: 'caminar', sit: 'sentado', rise: null };
-const SEATED = new Set(['sentado', 'ganar', 'burla', 'perder']);
-const CLIP_NAMES = { sentado: 'Sentado', caminar: 'Caminar', ganar: 'Ganar', burla: 'Burla', perder: 'Perder', frotarse: 'Frotarse las manos', correr: 'Correr' };
+const SEATED = new Set(['sentado', 'ganar', 'burla', 'perder', 'levantarse', 'sentarse']);
+const CLIP_NAMES = { sentado: 'Sentado', caminar: 'Caminar', ganar: 'Ganar', burla: 'Burla', perder: 'Perder', frotarse: 'Frotarse las manos', correr: 'Correr',
+  musculo: 'Sacar músculo', levantarse: 'Levantarse', sentarse: 'Sentarse', llave: 'Llave por encima del hombro', azote: 'Agarrar y azotar', pecho: 'Golpearse el pecho' };
 const STEP_FPS = 12; // the clips at a few frames a second, like on a PS1
 const CAT = { id: 'gato', name: 'El gato', about: 'El gato negro casi cúbico de la ciudad: te sigue, maúlla y te recuerda hacer kan' };
 
@@ -524,6 +527,7 @@ CHARACTERS.forEach((c, i) => {
   list.push(loadPerson(c, i));
   for (const v of V2.filter((x) => x.id === c.id)) list.push(loadV2(v, i + 0.5));
 });
+V2.filter((v) => v.alone).forEach((v, k) => list.push(loadV2(v, CHARACTERS.length + k)));
 list.push(Promise.resolve().then(loadCat));
 const loaded = await Promise.allSettled(list);
 for (const r of loaded) {
@@ -548,7 +552,7 @@ top.position.y = -0.02;
 scene.add(counter);
 
 $('#cards').innerHTML = entries.map((e) => `<button class="card" data-id="${e.id}" aria-pressed="false">
-  ${e.kind === 'cat' ? '<span class="face cat">猫</span>' : `<img class="face" src="img/personajes/${e.base || e.id}.png" alt="">`}
+  ${e.kind === 'cat' ? '<span class="face cat">猫</span>' : e.alone ? '<span class="face cat">闘</span>' : `<img class="face" src="img/personajes/${e.base || e.id}.png" alt="">`}
   <span><b>${e.name}</b>${e.kind === 'v2' ? '<small>Meshy</small>' : ''}</span></button>`).join('');
 for (const b of document.querySelectorAll('.card')) b.addEventListener('click', () => select(b.dataset.id));
 $('.loading').remove();

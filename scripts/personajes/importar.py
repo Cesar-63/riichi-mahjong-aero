@@ -86,6 +86,26 @@ CHARACTERS = {
             {'at': (-0.047, 1.66), 'size': 0.024, 'width': 0.0035, 'color': (176, 74, 78)},
         ],
     },
+    # the wrestler (#132): seated clips for the table, and standing ones for
+    # his ron cinematic (#136): stand up, the throw, the chest pound, sit down
+    'luchador': {
+        'height': 1.95,
+        'clips': {
+            'Chair_Sit_Idle_M': 'sentado',
+            'Seated_Fist_Pump': 'ganar',
+            'Sit_Hands_on_Head_Lean_Back': 'perder',
+            'Sit_Thumbs_Up_Right': 'burla',
+            'Show_Both_Arm_Muscles': 'musculo',
+            'Sit_to_Stand_Transition_M': 'levantarse',
+            'Stand_to_Sit_Transition_M': 'sentarse',
+            'Over_Shoulder_Throw': 'llave',
+            'Grip_and_Throw_Down': 'azote',
+            'Chest_Pound_Taunt': 'pecho',
+            'walking_man': 'caminar',
+            'running': 'correr',
+        },
+        'extra': ['luchador_caminar.glb', 'luchador_correr.glb'],
+    },
 }
 
 
