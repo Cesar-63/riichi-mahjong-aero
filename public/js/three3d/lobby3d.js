@@ -605,7 +605,6 @@ export async function createLobby3D(container, { anchor = () => null, still = fa
       const a = (i / 12) * Math.PI * 2;
       text(g, String(i), `500 26px ${FONT.body}`, INK, w / 2 + Math.sin(a) * 98, w / 2 - Math.cos(a) * 98);
     }
-    text(g, 'SEIKOSHA', `9px ${FONT.body}`, '#4f4737', w / 2, w / 2 + 40);
   }, { alpha: true });
   face.position.z = 0.75;
   clock.add(face);
