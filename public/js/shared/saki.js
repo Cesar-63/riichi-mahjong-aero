@@ -27,7 +27,7 @@ export const SAKI_CARDS = {
     text: 'Mientras estás en damaten (tenpai cerrado sin riichi), no pagas cuando un rival gana por tsumo. Mientras estás en riichi, ignoras el furiten.',
   },
   choe: {
-    name: 'Choe Younghee', school: 'Rinkai',
+    name: 'Choe Myeonghwa', school: 'Rinkai',
     text: 'Los demás no pueden ganar si tienen tu viento de asiento o el viento de ronda en la mano. Cuando otro jugador descarta uno de esos vientos, puedes cambiarlo por cualquier terminal u honor de tu mano.',
     note: 'El cambio se hace si nadie llama ni hace ron sobre ese viento.',
   },

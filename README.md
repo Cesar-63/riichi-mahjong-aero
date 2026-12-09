@@ -533,6 +533,11 @@ fichas normales y sin mañas.
   vuelta todas a la vez y un cartel muestra quién juega con quién. Kasumi
   pide una pinta, Megan un rival y Nelly una opción. Si se acaba el tiempo
   (30 s), se juega la misma carta que en la mano anterior, o la primera.
+- Las cartas se ven como las impresas: el marco con el retrato de PilaYamato,
+  el nombre y la habilidad en el pergamino de flores (en español, con las
+  aclaraciones del salón). En un teléfono de lado se acuestan: el retrato a la
+  izquierda y el texto al lado, para que se lea entero sobre la mano. En el
+  mazo completo, tocar una carta la muestra tal como fue impresa.
 
 **Durante la mano.** La bandeja **Cartas · 札** del borde derecho muestra la
 carta de cada jugador (tocarla abre su texto) y su estado: el duelo de Megan,
@@ -1376,6 +1381,7 @@ mortal/                  Fuentes del bot difícil (libriichi en Rust) y herramie
 public/                  Cliente (index.html, css/, js/)
 public/models/personajes/  Personajes de la mesa (glTF con esqueleto)
 public/img/personajes/   Retratos de los personajes para el lobby
+public/img/saki/         Cartas Saki recortadas de las hojas impresas: la carta entera, su parte de arriba, el retrato redondo y el pergamino del texto
 scripts/personajes/      Arma los personajes (build.py), sus retratos (retratos.mjs) y trae los de Meshy (importar.py)
 public/img/              Dibujos SVG del salón (lámpara, luz, humo, pared, marco, pizarra, tiza, papel arrugado, huella, chincheta)
 public/js/shared/        Modelo de fichas, lista de personajes, niveles de la racha (streak.js), reglas del duelo de sangre (blood.js), las mañas del garito (cheats.js), las cartas Saki (saki.js) y registro de jugadas de la vista de transmisión (playlog.js), qué riichi tienen cinemática (drama.js) y las frases del comentarista (commentary.js)

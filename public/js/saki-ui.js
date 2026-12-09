@@ -33,13 +33,24 @@ function paramText(v, id, param) {
   return '';
 }
 
-// One card, as it is printed: name, school, ability and the parlour's note
+// The cards' own art (img/saki/, cut from the printed sheets): the whole
+// card, its top (frame, portrait and name) and the round portrait
+export const cardArt = (id) => `img/saki/${id}.webp`;
+const headArt = (id) => `img/saki/${id}-head.webp`;
+export const faceArt = (id) => `img/saki/${id}-face.webp`;
+export const faceHTML = (id, cls = '') => `<img class="saki-face ${cls}" src="${faceArt(id)}" alt="" loading="lazy">`;
+
+// One card as it is printed: the art on top, then the ability on the
+// card's own parchment panel (as live text, so it reads at any size and
+// carries the parlour's note)
 export function cardHTML(id, { cls = '', attrs = '', extra = '' } = {}) {
   const c = SAKI_CARDS[id];
-  return `<div class="saki-card ${cls}" ${attrs}>
-      <div class="sc-top"><b>${esc(c.name)}</b><small>${esc(c.school)}</small></div>
-      <p class="sc-text">${esc(c.text)}</p>
-      ${c.note ? `<p class="sc-note">${esc(c.note)}</p>` : ''}${extra}
+  return `<div class="saki-card ${cls}" ${attrs} title="${esc(c.name)} · ${esc(c.school)}">
+      <img class="sc-art" src="${headArt(id)}" alt="${esc(c.name)}" loading="lazy">
+      <div class="sc-panel">
+        <p class="sc-text">${esc(c.text)}</p>
+        ${c.note ? `<p class="sc-note">${esc(c.note)}</p>` : ''}${extra}
+      </div>
     </div>`;
 }
 
@@ -98,11 +109,11 @@ export function pickHTML(v, ui) {
   })).join('');
   const go = sel.card && ready(sel.card, sel);
   const hint = sk.mode === 'race'
-    ? 'Carrera de 2: juegas una de estas dos; en la próxima mano te tocan dos nuevas.'
-    : 'Juegas una por mano; la que no uses queda para las siguientes. Puedes repetir carta.';
+    ? 'Carrera de 2: juegas una; la próxima mano te tocan dos nuevas.'
+    : 'Juegas una por mano; puedes repetirla en la siguiente.';
   return `<div class="saki-pick sheet crumpled">
       <h2>Elige tu carta <span class="jp">札選び</span></h2>
-      <p class="sp-hint">${hint} Los demás no ven la tuya hasta que todos hayan elegido. Mira tu mano antes de decidir.</p>
+      <p class="sp-hint">${hint} Nadie ve tu carta hasta que los cuatro eligieron. Mira tu mano abajo antes de decidir.</p>
       <div class="sp-cards n${sk.hand.length}">${cards}</div>
       <div class="sp-foot">${status}
         <button class="paper seal" type="button" data-saki-go ${go ? '' : 'disabled'}><span class="es">Jugar esta carta</span><span class="jp">決定</span></button>
@@ -168,8 +179,9 @@ export function sakiTrayHTML(v, ui) {
     const notes = stateNotes(v, x, id);
     return `<div class="st-row${x === v.seat ? ' me' : ''}${open ? ' open' : ''}${sk.picks[x].off ? ' off' : ''}">
         <button type="button" class="st-head" data-saki-open="${x}" aria-expanded="${open}">
-          <span class="who">${nameOf(v, x)} <small>${WIND_ES[v.players[x].wind]}</small></span>
-          <b>${esc(SAKI_CARDS[id].name)}</b>
+          ${faceHTML(id)}
+          <span class="st-name"><span class="who">${nameOf(v, x)} <small>${WIND_ES[v.players[x].wind]}</small></span>
+          <b>${esc(SAKI_CARDS[id].name)}</b></span>
         </button>
         ${notes.length ? `<span class="st-notes">${notes.join(' · ')}</span>` : ''}
         ${open ? `<p class="st-text">${esc(SAKI_CARDS[id].text)}${SAKI_CARDS[id].note ? `<small>${esc(SAKI_CARDS[id].note)}</small>` : ''}</p>` : ''}
@@ -260,7 +272,7 @@ export function showSakiFlash(root, v, ui) {
   const rows = [0, 1, 2, 3].map((r) => {
     const x = (v.seat + r) % 4;
     const id = reveal.picks[x];
-    return `<li class="${x === v.seat ? 'me' : ''}"><span>${nameOf(v, x)}</span><b>${esc(SAKI_CARDS[id].name)}</b><small>${esc(SAKI_CARDS[id].school)}</small></li>`;
+    return `<li class="${x === v.seat ? 'me' : ''}">${faceHTML(id)}<span>${nameOf(v, x)}</span><b>${esc(SAKI_CARDS[id].name)}</b></li>`;
   }).join('');
   el.innerHTML = `<h3>Las cartas de esta mano <span class="jp">開札</span></h3><ul>${rows}</ul><p>Toca una carta a la derecha para leerla.</p>`;
   el.classList.remove('show');
@@ -295,6 +307,16 @@ export function openReference(v = null) {
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', 'Cartas Saki');
     box.addEventListener('click', (e) => {
+      const zoom = box.querySelector('.sr-zoom');
+      if (zoom && !zoom.classList.contains('hidden')) {
+        zoom.classList.add('hidden');
+        return;
+      }
+      const card = e.target.closest('[data-saki-zoom]');
+      if (card) {
+        showPrinted(box, card.dataset.sakiZoom);
+        return;
+      }
       if (e.target === box || e.target.closest('[data-saki-close]')) box.classList.add('hidden');
     });
     document.addEventListener('keydown', (e) => {
@@ -310,10 +332,32 @@ export function openReference(v = null) {
       <p class="sr-how">Cada jugador tiene cartas de personaje (4 para toda la partida, o 2 nuevas por mano en la Carrera de 2).
         Al empezar cada mano elige una boca abajo; cuando los cuatro eligieron se dan vuelta y cada uno juega la mano con la habilidad de su personaje.
         Se empieza con 30.000 puntos. Si una habilidad choca con una regla normal, gana la habilidad.</p>
-      <div class="sr-cards">${order.map((id) => cardHTML(id, { cls: inPlay.includes(id) ? 'in-play' : '' })).join('')}</div>
+      <div class="sr-cards">${order.map((id) => cardHTML(id, { cls: `${inPlay.includes(id) ? 'in-play' : ''} zoomable`, attrs: `data-saki-zoom="${id}" role="button" tabindex="0"` })).join('')}</div>
+      <p class="sr-tip">Toca una carta para verla como está impresa.</p>
       <p class="sr-out">No están en el mazo de este salón: ${LEFT_OUT.map(([...rest]) => `${rest.slice(0, -1).join(', ')} (${rest.at(-1)})`).join('; ')}.</p>
       <p class="sr-credits">«Cartas Saki para Mahjong», de Anton00, KlorofinMaster y DramaTheurgist; ilustraciones de PilaYamato; traducción al español de Acertrox y Caballo. Basado en <i>Saki</i>, de Ritz Kobayashi.</p>
     </div>`;
   box.classList.remove('hidden');
   box.querySelector('[data-saki-close]').focus();
 }
+
+// The card as it was printed (art and text of the Spanish edition), big
+function showPrinted(box, id) {
+  let zoom = box.querySelector('.sr-zoom');
+  if (!zoom) {
+    zoom = document.createElement('div');
+    zoom.className = 'sr-zoom';
+    box.appendChild(zoom);
+  }
+  const c = SAKI_CARDS[id];
+  zoom.innerHTML = `<img src="${cardArt(id)}" alt="${esc(c.name)}: ${esc(c.text)}"><p>Carta impresa${c.note ? ` · en este salón: ${esc(c.note)}` : ''} · toca para cerrar</p>`;
+  zoom.classList.remove('hidden');
+}
+
+// the cards that act as buttons answer the keyboard too
+document.addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-saki-card], [data-saki-zoom]')) {
+    e.preventDefault();
+    e.target.click();
+  }
+});

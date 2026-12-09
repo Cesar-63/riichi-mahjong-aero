@@ -250,7 +250,7 @@ export function waitsFor(g, seat, ids) {
   return sh.west && out.includes(29) ? [...new Set([...out, 27, 28, 30])].sort((a, b) => a - b) : out;
 }
 
-// Choe Younghee: nobody else wins holding her seat wind or the round wind.
+// Choe Myeonghwa: nobody else wins holding her seat wind or the round wind.
 export function blockedWin(g, seat, ids) {
   for (const choe of whoPlays(g, 'choe', seat)) {
     const winds = [g.seatWind(choe), 27 + g.s.round];
