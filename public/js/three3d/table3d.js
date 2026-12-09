@@ -836,6 +836,7 @@ export function createTable3D(container, { onPick, signal } = {}) {
     if (res.wins.some((w) => w.seat === v.seat)) hand.layout(v, ui, 0);
     world.forceView('overview');
     armBlood(v, rel);
+    startGrapple(v, rel);
   }
 
   // Exhaustive draw: every hand tips over at once, tile by tile; tenpai
@@ -1673,6 +1674,45 @@ export function createTable3D(container, { onPick, signal } = {}) {
         if (win === w && w.phase === 'blood') finishWin();
       },
     });
+  }
+
+  // ------------------------------------------------------ the grapple
+  // (#136, cinema.js) A wrestler (a model that has its clips) wins by ron:
+  // before his hand is shown, he throws whoever dealt in on the floor. The
+  // reveal waits for it (win.t0, from when it ends).
+  function startGrapple(v, rel) {
+    if (!cinemaOn || !characters.visible()) return;
+    const ron = v.result.wins.find((w) => !w.tsumo && w.from !== undefined && w.from !== w.seat && characters.grapples(rel(w.seat)));
+    if (!ron || !characters.seated(rel(ron.from))) return;
+    const w = win;
+    const by = rel(ron.seat);
+    w.t0 = Infinity;
+    const resume = () => {
+      if (win === w) w.t0 = performance.now();
+    };
+    const go = () => {
+      const stage = win === w && characters.grapple(by, rel(ron.from));
+      if (!stage) return resume();
+      const p = v.players[ron.seat];
+      cinema.grapple({
+        stage,
+        name: p.name,
+        character: p.character || (fallbackCast && fallbackCast[by]),
+        onStop: () => {
+          stage.end();
+          if (selfShown) {
+            selfShown = false;
+            characters.setWholeSelf(broadcast);
+          }
+          resume();
+        },
+      });
+    };
+    // the player's own character is only a forearm: whole for the occasion
+    if ((by === 0 || rel(ron.from) === 0) && !characters.wholeSelf()) {
+      selfShown = true;
+      characters.setWholeSelf(true).then(go);
+    } else go();
   }
 
   // every player's character in its seat, as the view names them

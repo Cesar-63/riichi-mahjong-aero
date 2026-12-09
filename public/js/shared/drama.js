@@ -40,3 +40,13 @@ export function riichiDramaInView(v, seat) {
     dead: (v.blood && v.blood.dead) || [],
   });
 }
+
+// The grapple (#136, cinema.js): a win by ron of a wrestler, who throws
+// whoever dealt in on the floor before the hand is shown. result: the
+// hand's result; characterOf(seat): who sits there; grapplers: the
+// characters that do it. The winning seat, or null.
+export function grappleRon(result, characterOf, grapplers) {
+  if (!result || result.type !== 'agari') return null;
+  const w = result.wins.find((x) => !x.tsumo && x.from !== undefined && x.from !== x.seat && grapplers.includes(characterOf(x.seat)));
+  return w ? w.seat : null;
+}

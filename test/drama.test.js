@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isAllLast, lastPlace, riichiDrama, riichiDramaInView } from '../public/js/shared/drama.js';
+import { isAllLast, lastPlace, riichiDrama, riichiDramaInView, grappleRon } from '../public/js/shared/drama.js';
 
 test('all last: the last hand of the last round, and every hand of an extension', () => {
   // East only (tonpuusen)
@@ -50,4 +50,16 @@ test('blood drawn (#112): the seats whose cc lost went up, never those who do no
   assert.deepEqual(bled([500, 0, 0, 0], [200, 0, 0, 0]), [], 'winning blood back is no drawing');
   assert.deepEqual(bled([0, null, 0, null], [0, null, 400, null]), [2], 'by teams the supports do not bleed');
   assert.deepEqual(bled(null, [100, 0, 0, 0]), [], 'nothing known before: nobody');
+});
+
+test('grapple (#136): a wrestler winning by ron, also in a double ron; never by tsumo', () => {
+  const who = ['genzo', 'luchador', 'momo', 'luchador'];
+  const of = (x) => who[x];
+  const ron = (seat, from) => ({ seat, from, tsumo: false });
+  assert.equal(grappleRon({ type: 'agari', wins: [ron(1, 0)] }, of, ['luchador']), 1);
+  assert.equal(grappleRon({ type: 'agari', wins: [ron(2, 0), ron(3, 0)] }, of, ['luchador']), 3, 'double ron: the wrestler among the winners');
+  assert.equal(grappleRon({ type: 'agari', wins: [ron(2, 1)] }, of, ['luchador']), null, 'he dealt in: no grapple');
+  assert.equal(grappleRon({ type: 'agari', wins: [{ seat: 1, from: 1, tsumo: true }] }, of, ['luchador']), null, 'tsumo');
+  assert.equal(grappleRon({ type: 'ryuukyoku' }, of, ['luchador']), null);
+  assert.equal(grappleRon({ type: 'agari', wins: [ron(1, 0)] }, of, []), null);
 });

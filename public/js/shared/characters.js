@@ -14,6 +14,10 @@ export const CHARACTERS = [
 // (public/models/personajes/v2/, a pilot: #127), worn by those who switch
 // them on (js/models.js)
 export const NEW_MODELS = ['ryuji'];
+// The ones who throw whoever deals in to them on the floor before showing
+// their hand (#136; their model brings the clips for it). The wrestler is
+// still on trial (#132), not a character to choose yet.
+export const GRAPPLERS = ['luchador'];
 export const DEFAULT_CHARACTER = CHARACTERS[0].id;
 export const isCharacter = (id) => CHARACTERS.some((c) => c.id === id);
 export const characterId = (id) => (isCharacter(id) ? id : DEFAULT_CHARACTER);

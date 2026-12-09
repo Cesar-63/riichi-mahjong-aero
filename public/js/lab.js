@@ -11,9 +11,14 @@ import { bloodStage } from './shared/blood.js';
 import { describeStep } from './shared/playlog.js';
 import { showRelayFlash, relayInfoHTML, benchNoteHTML } from './relay-ui.js';
 import { NEW_MODELS } from './shared/characters.js';
-import { newModelsOn, setNewModels } from './models.js';
+import { newModelsOn, setNewModels, tryModel } from './models.js';
 
 const $ = (s) => document.querySelector(s);
+// a model on trial (models.js): ?modelo=kaito:luchador
+for (const pair of new URLSearchParams(location.search).getAll('modelo')) {
+  const [id, model] = pair.split(':');
+  if (id && /^[a-z0-9_-]+$/.test(model || '')) tryModel(id, model);
+}
 const clock = window.labClock;
 const stage = $('#lab-stage');
 const store = {

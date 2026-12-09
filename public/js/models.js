@@ -14,5 +14,12 @@ export function setNewModels(on) {
   try { localStorage.setItem(KEY, on ? '1' : '0'); } catch { /* storage unavailable */ }
 }
 export const hasNewModel = (id) => NEW_MODELS.includes(id);
+// The lab only: a character wearing a new model still on trial, kept out
+// of the repository (lab.html?modelo=kaito:luchador puts v2/luchador.glb
+// on Kaito)
+const trial = {};
+export function tryModel(id, model) {
+  trial[id] = model;
+}
 // fresh: the new one if there is one (by default, as the player chose)
-export const modelUrl = (id, fresh = newModelsOn()) => (fresh && hasNewModel(id) ? `${DIR}v2/${id}.glb` : `${DIR}${id}.glb`);
+export const modelUrl = (id, fresh = newModelsOn()) => (trial[id] ? `${DIR}v2/${trial[id]}.glb` : fresh && hasNewModel(id) ? `${DIR}v2/${id}.glb` : `${DIR}${id}.glb`);

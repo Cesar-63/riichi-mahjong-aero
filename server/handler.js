@@ -2,9 +2,9 @@
 // applies the request plus any expired timers, and saves it back.
 import { Game } from './engine/game.js';
 import { botAction, LEVELS } from './engine/bot.js';
-import { CHARACTERS, characterId, isCharacter, fillCharacters } from '../public/js/shared/characters.js';
+import { CHARACTERS, characterId, isCharacter, fillCharacters, GRAPPLERS } from '../public/js/shared/characters.js';
 import { BLOOD_MODES, bled } from '../public/js/shared/blood.js';
-import { riichiDrama } from '../public/js/shared/drama.js';
+import { riichiDrama, grappleRon } from '../public/js/shared/drama.js';
 import { botCheat } from './engine/cheats.js';
 import { handSummary } from './engine/replay.js';
 import { RECORD_TTL, recordKeys, newRecordId } from './records.js';
@@ -28,6 +28,9 @@ export const TIMING = {
   // more time for the result sheet when a hand's payment draws a player's
   // blood, for its cinematic (#112, cinema.js BLOOD_SHOTS)
   bloodCinemaMs: Number(env.BLOOD_CINEMA_SECONDS ?? 7) * 1000,
+  // and when a wrestler wins by ron, for his grapple, before the hand is
+  // shown (#136, cinema.js GRAPPLE_SHOTS)
+  grappleCinemaMs: Number(env.GRAPPLE_CINEMA_SECONDS ?? 8.5) * 1000,
   offlineMs: 1500, // decision time for disconnected players
   offlineAfterMs: 10000,
 };
@@ -662,6 +665,14 @@ function afterChange(room, g, now) {
         room.clock.cinemaUntil = Math.max(room.clock.cinemaUntil || 0, now + TIMING.bloodCinemaMs);
         room.clock.cinemaTotal = TIMING.bloodCinemaMs;
       }
+    }
+  }
+  // a wrestler's ron: his grapple comes before everything else of the result
+  if (s.phase === 'result' && room.clock.grappleKey !== key) {
+    room.clock.grappleKey = key;
+    if (grappleRon(s.result, (x) => room.seats[x] && room.seats[x].character, GRAPPLERS) !== null) {
+      room.clock.cinemaUntil = Math.max(room.clock.cinemaUntil || 0, now) + TIMING.grappleCinemaMs;
+      room.clock.cinemaTotal = room.clock.cinemaUntil - now;
     }
   }
   if (room.relay) relayAfter(room, g, now);

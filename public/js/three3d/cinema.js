@@ -28,12 +28,28 @@
 //   5. whoever took it, watching (or the table from above).
 //
 // The server gives the result sheet that much more time (handler.js).
+//
+// And the grapple (#136): a wrestler (a model with the clips for it) wins
+// by ron and, before his hand is shown, gets up, grabs whoever dealt in and
+// throws them down beside the table:
+//
+//   1. his face, as he gets up from his chair (the 投 card comes in);
+//   2. the other one's face, still sitting;
+//   3. from across the table: the grab and the lift, by the neck;
+//   4. low on the floor, a crash zoom: the throw, tremble and flash;
+//   5. from the floor, past the one lying there: he pounds his chest.
+//
+// characters.js poses both bodies (grapple()); the server gives the result
+// that much more time too.
 import { CHARACTERS, characterId } from '../shared/characters.js';
 
 // what the card says under the name: why this riichi is a big one
 const WHY = { last: 'RIICHI · VA ÚLTIMO', 'all-last': 'RIICHI · ÚLTIMA MANO' };
 // the blood drawing's shots, in seconds: face, tube, pour, the level, after
 export const BLOOD_SHOTS = { face: 1.4, tube: 1.15, pour: 1.25, level: 1.0, after: 1.1 };
+// the grapple's shots, in seconds: getting up, the other's face, the lift,
+// the throw and the chest pounding
+export const GRAPPLE_SHOTS = { rise: 1.4, face: 0.9, lift: 2.35, slam: 1.15, pound: 1.9 };
 
 const smooth = (u) => u * u * (3 - 2 * u);
 const easeOut = (u) => 1 - (1 - u) * (1 - u);
@@ -67,6 +83,7 @@ export function createCinema({ THREE, world, container }) {
     if (!playing) return;
     const p = playing;
     p.t += dt;
+    if (p.tick) p.tick(p.t);
     for (const c of p.cues.filter((x) => x.at <= p.t)) {
       p.cues.splice(p.cues.indexOf(c), 1);
       c.f();
@@ -286,12 +303,93 @@ export function createCinema({ THREE, world, container }) {
     later((S.face + S.tube + S.pour + S.level) * 1000, () => root.classList.add('settle'));
   }
 
+  // The grapple. stage: characters.grapple() (the two bodies, and where
+  // things are); name, character: the wrestler's, for the card. onStop:
+  // when it ends, however.
+  function grapple({ stage, name, character, onStop }) {
+    stop();
+    const S = GRAPPLE_SHOTS;
+    const m = stage.m;
+    const T1 = S.rise;
+    const T2 = T1 + S.face;
+    const T3 = T2 + S.lift;
+    const T4 = T3 + S.slam;
+    // the clip's moments: the lift goes from 0.3 s to the start of the
+    // throw (3.35 s), sped up; the throw at its own pace
+    const LIFT = [0.3, 3.35];
+    const lift = (t) => lerp(LIFT[0], LIFT[1], (t - T2) / S.lift);
+    const shots = [];
+    // 1. his face, getting up: from where it was, over the table, the
+    // camera looks up as it rises
+    let from = null;
+    shots.push({
+      dur: S.rise,
+      frame(u) {
+        const head = stage.head('w');
+        if (!from) {
+          const inward = V(-head.x, 0, -head.z).normalize();
+          from = head.clone().addScaledVector(inward, 1.05 * m).addScaledVector(V(0, 1, 0).cross(inward), 0.22 * m).add(V(0, -0.08 * m, 0));
+        }
+        return { pos: from.clone().add(V(0, lerp(0, 0.1, u) * m, 0)), target: head.clone().add(V(0, 0.1 * m, 0)), fov: lerp(40, 50, smooth(u)), roll: lerp(0.06, 0.12, u) };
+      },
+    });
+    // 2. the other one's face
+    shots.push(faceShot(S.face, () => stage.head('v'), stage.arm('v'), { far: 1.1, near: 0.95, roll: -0.12, side: -0.25 }));
+    // 3. from across the table, a little low: the grab and the lift
+    const mid = stage.spot.clone().lerp(stage.wAt, 0.5);
+    shots.push({
+      dur: S.lift,
+      frame(u) {
+        const pos = stage.out.clone().multiplyScalar(lerp(-13, -9, smooth(u))).addScaledVector(stage.along, 5).add(V(0, lerp(4, 6, u), 0));
+        const target = mid.clone().addScaledVector(stage.along, 0.3 * m).add(V(0, lerp(1.2, 1.55, smooth(u)) * m, 0));
+        return { pos, target, fov: lerp(70, 63, u), roll: lerp(-0.06, -0.1, u) };
+      },
+    });
+    // 4. low on the floor, on the side where the head lands: the throw
+    const land = stage.landing;
+    shots.push({
+      dur: S.slam,
+      frame(u) {
+        const z = easeOut(Math.min(1, Math.max(0, (u - 0.15) * 3)));
+        const pos = land.clone().addScaledVector(stage.along, lerp(1.6, 1.25, z) * m).addScaledVector(stage.out, -0.25 * m).add(V(0, 0.22 * m, 0));
+        const target = land.clone().addScaledVector(stage.along, -0.25 * m).add(V(0, lerp(0.7, 0.2, z) * m, 0));
+        return { pos, target, fov: lerp(58, 36, z), roll: 0.12 };
+      },
+    });
+    // 5. from the floor past the one lying there, up at him
+    shots.push({
+      dur: S.pound,
+      frame(u) {
+        const pos = land.clone().addScaledVector(stage.along, lerp(0.95, 0.85, smooth(u)) * m).addScaledVector(stage.out, -0.4 * m).add(V(0, 0.25 * m, 0));
+        const target = stage.wAt.clone().add(V(0, lerp(1.15, 1.25, smooth(u)) * m, 0));
+        return { pos, target, fov: lerp(52, 48, smooth(u)), roll: lerp(-0.1, -0.05, u) };
+      },
+    });
+
+    begin(shots, { kind: 'grapple', onStop, kanji: '投', name, character, sub: 'RON · ¡LLAVE!', cardOut: S.rise });
+    playing.tick = (t) => {
+      if (t < T1) stage.rise(1.1 + t * 1.55);
+      else if (t < T2) stage.ready(LIFT[0]);
+      else if (t < T3) stage.wrestle(lift(t));
+      else if (t < T4) stage.wrestle(LIFT[1] + (t - T3));
+      else stage.pound(0.6 + (t - T4) * 1.25);
+    };
+    playing.tick(0);
+    // the hand at the neck, and the throw hitting the floor
+    later((T2 + (0.65 - LIFT[0]) / ((LIFT[1] - LIFT[0]) / S.lift)) * 1000, () => world.shake(0.15));
+    later((T3 + 0.25) * 1000, () => {
+      world.shake(0.9);
+      flashNow();
+    });
+  }
+
   return {
     riichi,
     blood,
+    grapple,
     stop,
     active: () => !!playing,
-    // what is playing: 'riichi', 'blood' or null
+    // what is playing: 'riichi', 'blood', 'grapple' or null
     kind: () => (playing ? playing.kind : null),
     // listeners hear true when a cinematic starts and false when it ends
     onChange: (f) => listeners.push(f),

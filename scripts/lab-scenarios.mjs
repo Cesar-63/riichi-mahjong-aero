@@ -331,6 +331,25 @@ function myTsumo() {
   scenes.push({ id: 'double-ron', name: 'Doble ron', note: 'Dos rivales te hacen ron a la vez: la única ficha del ron vuela a una mano y después pasa a la otra (no se duplica). Después pagas a cada uno lo suyo con palitos.', steps: rec.steps, length: rec.end });
 }
 
+// ------------------------------------------------- a rival's ron on a rival
+{
+  const g = scripted(['258m258p258s1357z', '369m369p369s2466z', '4m7z11z22z33z44z55z6z', '23m456p789s11p678s'], '9p9s7z');
+  const rec = recorder();
+  rec.add(g, 900);
+  for (const seat of [0, 1]) {
+    tsumogiri(g, seat);
+    passAll(g);
+    rec.add(g);
+  }
+  g.act(2, { type: 'discard', tile: idOf(g, 2, 3) });
+  rec.add(g, 500);
+  g.act(3, { type: 'ron' });
+  passAll(g);
+  // the hand and the payment, after the grapple when the winner is a wrestler (#136)
+  rec.add(g, 21000);
+  scenes.push({ id: 'rival-ron', name: 'Ron entre rivales (la llave)', note: 'El rival de la izquierda le hace ron al de enfrente. Si el de la izquierda lleva un modelo con las animaciones de la llave (el luchador de prueba: lab.html?modelo=kaito:luchador), antes de mostrar la mano se levanta, agarra al de enfrente del cuello, lo levanta y lo azota contra el suelo, y se golpea el pecho.', steps: rec.steps, length: rec.end });
+}
+
 // --------------------------------------------------------------- streaks
 {
   const g = Game.create(NAMES, {}, seeded(3));

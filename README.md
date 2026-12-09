@@ -114,7 +114,7 @@ servidor. Es una prueba de concepto comunitaria y sin fines de lucro.
        "reducir movimiento" del sistema): ver
        [Cinemática de riichi](#cinemática-de-riichi). La misma opción
        enciende la [cinemática del 採血](#cinemática-del-採血-te-quitan-sangre)
-       del duelo de sangre.
+       del duelo de sangre y la [llave del luchador](#la-llave-del-luchador-de-prueba).
    - **Reglas del salón** y **Pantalla completa**.
    - **Abandonar partida**: tu asiento sigue en automático (tsumogiri) hasta
      el final y los demás lo ven como "(abandonó)". Puedes volver uniéndote
@@ -1046,6 +1046,26 @@ Las animaciones mueven solo de la cintura para arriba (las piernas quedan
 bajo la mesa) y la mano derecha deja la animación si tiene que mover una
 ficha. En la ciudad, Ryuji está sentado en el jansou.
 
+#### La llave del luchador (de prueba)
+
+El luchador (en preparación, hecho con Meshy: #132) tiene una cinemática
+propia: cuando **gana por ron**, antes de mostrar la mano se levanta de la
+silla, agarra del cuello al que se la dio, lo levanta en el aire y lo azota
+contra el suelo junto a la mesa (temblor y destello), y se golpea el pecho
+con el otro tirado a sus pies. Después vuelven los dos a sus sillas y sigue
+el resultado. Funciona contra cualquier personaje, con modelo viejo o nuevo,
+y desde cualquier asiento (si eres tú, tu personaje aparece entero), también
+con doble ron si uno de los que ganan es él. El servidor le da 8,5 segundos
+más a la hoja de resultado (`GRAPPLE_CINEMA_SECONDS`). Un clic en la mesa la
+salta, y se apaga con las otras cinemáticas en **Configuración**.
+
+Sale con cualquier modelo que traiga las animaciones de levantarse, la llave
+y golpearse el pecho (`public/js/three3d/characters.js`, `grapple()`; los
+planos, en `cinema.js`). El luchador todavía no se puede elegir: su modelo
+no está en el repositorio. En el laboratorio se prueba con la escena **Ron
+entre rivales (la llave)** y `lab.html?modelo=kaito:luchador`, que le pone a
+Kaito un modelo de `public/models/personajes/v2/` (el del luchador, en local).
+
 ### Niveles de los bots
 
 Cada bot es **normal** o **difícil**, y en una misma mesa puede haber de los
@@ -1126,6 +1146,7 @@ Variables opcionales: `TURN_SECONDS` (5), `BANK_SECONDS` (10),
 `RESULT_SECONDS` (20, tiempo para cerrar la pantalla de resultado; cuenta desde que termina la mano, antes de la revelación y el pago con palitos),
 `CINEMA_SECONDS` (5, pausa de todos los relojes tras un riichi con cinemática, el de quien va último o cualquiera en la última mano; 0 la quita),
 `BLOOD_CINEMA_SECONDS` (7, tiempo extra de la hoja de resultado cuando un pago le quita sangre a un jugador, para su cinemática; 0 lo quita),
+`GRAPPLE_CINEMA_SECONDS` (8,5, tiempo extra de la hoja de resultado cuando el luchador gana por ron, para su llave; 0 lo quita),
 `RECORD_DAYS` (365, días que se guarda cada partida para verla de nuevo),
 `SPECTATOR_DELAY_SECONDS` (120, retraso con que un espectador ve una sala en curso; ver [Ver partidas](#ver-partidas)).
 
@@ -1175,7 +1196,8 @@ mesa 3D real para mirar las animaciones de cerca y afinarlas:
 
 - **Escenas**: inicio de mano (revolver, muros, dados, reparto), robos y
   descartes (con 3 honba y 2 depósitos de riichi), pon de un rival, tu pon y tu chi, riichi y ron de un rival, tu
-  riichi en la última mano (los dos con su cinemática), tu tsumo, tu tsumo con tres kan, empate, kan y muro muerto, doble ron, racha
+  riichi en la última mano (los dos con su cinemática), tu tsumo, tu tsumo con tres kan, empate, kan y muro muerto, doble ron, ron entre
+  rivales (con la [llave del luchador](#la-llave-del-luchador-de-prueba) si el que gana lleva su modelo), racha
   (cielo, mar y fuego, con el brillo de las manos), y el modo Washizu (el
   inicio de mano con el agujero, una mano con fichas de vidrio, y riichi y
   ron con los ura saliendo del agujero), y el duelo de sangre (600 cc, 1200 cc
@@ -1257,7 +1279,9 @@ mesa 3D real para mirar las animaciones de cerca y afinarlas:
 enlazado desde el juego) muestra todos los modelos de personajes en 3D, en
 fila: los siete de la mesa, los nuevos hechos con Meshy (por ahora Ryuji,
 como **Ryuji nuevo**, al lado del actual; en el juego, con
-[Personajes nuevos](#personajes-nuevos-de-prueba)) y el gato de la ciudad.
+[Personajes nuevos](#personajes-nuevos-de-prueba)), el luchador de prueba
+(solo si su modelo está en `public/models/personajes/v2/`, por ahora en
+local) y el gato de la ciudad.
 
 - **Elegir uno:** con su tarjeta, con un clic sobre el modelo o con las
   flechas ← →; la cámara se acerca. **Todos en fila** (o `Esc`) vuelve a la
@@ -1318,7 +1342,7 @@ public/models/personajes/  Personajes de la mesa (glTF con esqueleto)
 public/img/personajes/   Retratos de los personajes para el lobby
 scripts/personajes/      Arma los personajes (build.py), sus retratos (retratos.mjs) y trae los de Meshy (importar.py)
 public/img/              Dibujos SVG del salón (lámpara, luz, humo, pared, marco, pizarra, tiza, papel arrugado, huella, chincheta)
-public/js/shared/        Modelo de fichas, lista de personajes, niveles de la racha (streak.js), reglas del duelo de sangre (blood.js), las mañas del garito (cheats.js) y registro de jugadas de la vista de transmisión (playlog.js), qué riichi tienen cinemática (drama.js) y las frases del comentarista (commentary.js)
+public/js/shared/        Modelo de fichas, lista de personajes, niveles de la racha (streak.js), reglas del duelo de sangre (blood.js), las mañas del garito (cheats.js) y registro de jugadas de la vista de transmisión (playlog.js), qué riichi tienen cinemática y cuándo sale la llave del luchador (drama.js) y las frases del comentarista (commentary.js)
 public/js/blood-ui.js    Duelo de sangre en pantalla: opción, medidor, moneda, efectos
 public/js/cheats-ui.js   Modo garito en pantalla: opción, bandeja de mañas, acusación, selector de la oruga
 public/js/relay-ui.js    Modo Tōzai en pantalla: relevo en las placas, la papeleta y el aviso al cambiar

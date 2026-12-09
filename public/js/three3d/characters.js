@@ -16,7 +16,9 @@
 // animation clips, played on top of all that now and then (a reaction: a
 // win, a loss, a rival's dramatic riichi), on the upper body only, with the
 // right arm left to the tile in hand. Only the clips made sitting fit here
-// (a standing one, sitting, takes the hands under the table).
+// (a standing one, sitting, takes the hands under the table). A cinematic
+// can also take a whole body for a while (the wrestler's grapple, #136):
+// a clip from head to toe, or held up, thrown and lying on the floor.
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { GLTFLoader } from '../../vendor/three/GLTFLoader.js';
 import { TABLE } from './world.js';
@@ -84,6 +86,13 @@ const RIGHT_ARM = new Set(['shoulderR', 'armR', 'foreR', 'handR']);
 // where it looked, whatever the clip does with the back). The finger wag
 // bows the head; the others need theirs (hands on it, a fist pump).
 const CLIP_HEAD = { burla: 0.2 };
+// The grapple (#136): the clips it plays; where it happens (metres): v
+// stands `out` behind their seat, w `apart` to v's left and `back` further
+// out, and v lands with the hips `land` past where w's hand comes down
+// (their legs clear of his feet); and when (seconds of the 'azote' clip)
+// the hand gets to the neck and the throw comes down
+const GRAPPLE_CLIPS = ['levantarse', 'azote', 'pecho'];
+const GRAPPLE = { out: 0.42, apart: 0.55, back: 0.1, land: 0.9, grab: [0.5, 0.75], slam: [3.35, 3.6] };
 const FWD = new THREE.Vector3(0, 0, 1);
 const UP = new THREE.Vector3(0, 1, 0);
 const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -122,6 +131,8 @@ function makeRig(gltf, id, rel, own) {
     if (o.isSkinnedMesh) mesh = o;
     else if (o.name) bones[o.name] = o;
   });
+  // every bone's turn at rest (the extra ones of the new models stay so)
+  const restQ = Object.values(bones).map((b) => [b, b.quaternion.clone()]);
   // matte like everything in the parlour, the texture's pixels kept sharp
   // (both faces where the model has them: the hair of the new ones)
   const { map, side: faces } = mesh.material;
@@ -494,15 +505,120 @@ function makeRig(gltf, id, rel, own) {
     }
   }
 
+  // ---- the whole body, for a cinematic (#136): one of the model's clips
+  // played head to toe (the hips too) wherever the cinematic puts it; or
+  // standing, held up by someone, thrown down and lying on the floor.
+  // Meanwhile step() leaves it alone, and giveBack() puts everything back.
+  const whole = {};
+  for (const a of gltf.animations) {
+    const tracks = a.tracks.map((t) => {
+      const [name, prop] = t.name.split('.');
+      return [bones[name], prop, t.createInterpolant()];
+    }).filter(([b, prop]) => b && (prop === 'quaternion' || prop === 'position'));
+    whole[a.name] = { tracks, duration: a.duration };
+  }
+  let saved = null;
+  function takeOver() {
+    if (saved) return;
+    saved = { pos: root.position.clone(), quat: root.quaternion.clone(), visible: root.visible, bones: Object.values(bones).map((b) => [b, b.position.clone(), b.quaternion.clone()]) };
+    reaction.clip = null;
+    play.on = null;
+    gesture.t = -1;
+    root.visible = true;
+  }
+  function giveBack() {
+    if (!saved) return;
+    root.position.copy(saved.pos);
+    root.quaternion.copy(saved.quat);
+    root.visible = saved.visible;
+    for (const [b, p, r] of saved.bones) {
+      b.position.copy(p);
+      b.quaternion.copy(r);
+    }
+    saved = null;
+    armWas.L = armWas.R = null;
+  }
+  // the clip `name` at t seconds, the root (the feet) at `at` (world)
+  // turned yaw; inPlace: the hips kept over `at` instead (the clip walks)
+  function perform(name, t, at, yaw, { inPlace = false, sink = 0 } = {}) {
+    const c = whole[name];
+    if (!c) return;
+    takeOver();
+    const tt = clamp(t, 0, c.duration);
+    for (const [b, prop, track] of c.tracks) b[prop].fromArray(track.evaluate(tt));
+    root.rotation.set(0, yaw, 0);
+    root.position.copy(at);
+    if (inPlace) {
+      const h = bones.hips.position;
+      root.position.sub(V(h.x, 0, h.z).applyAxisAngle(UP, yaw).multiplyScalar(SCALE));
+    }
+    root.position.y += sink;
+    root.updateMatrixWorld(true);
+  }
+  // Standing straight, the root (the feet) at `feet` (world) turned yaw,
+  // then tipped by tilt (a world rotation: lying, thrown down). kick: the
+  // legs kicking in the air; grab: a world point both hands hold on to (the
+  // hand at the neck); limp: lying, arms spread out on the floor.
+  function dangle(dt, { feet, yaw, tilt = null, kick = 0, grab = null, limp = 0 }) {
+    takeOver();
+    time += dt;
+    armDt = dt;
+    root.position.copy(feet);
+    root.quaternion.setFromAxisAngle(UP, yaw);
+    if (tilt) root.quaternion.premultiply(tilt);
+    root.updateMatrixWorld(true);
+    for (const [b, r] of restQ) b.quaternion.copy(r);
+    at.hips.copy(rest.hips);
+    bones.hips.position.copy(bones.hips.userData.home);
+    aim('hips', UP, FWD);
+    const writhe = Math.sin(time * 6) * 0.12 * kick;
+    // (the back arched and the head thrown back, choking)
+    aim('spine', V(writhe * 0.4, 1, -0.1 * (1 - limp)), FWD);
+    aim('head', V(writhe * 0.3, 1, -0.5 * (1 - limp)), V(0, 0.4, 1));
+    for (const s of ['L', 'R']) {
+      const out = s === 'L' ? 1 : -1;
+      const ph = Math.sin(time * 12 + (s === 'L' ? 0 : 2.4));
+      aim(`thigh${s}`, V(out * (0.07 + 0.12 * limp), -1, 0.05 + 0.3 * kick * ph), FWD);
+      aim(`shin${s}`, V(0, -1, -0.05 - 0.4 * kick * (1 + ph)), FWD);
+      aim(`foot${s}`, V(out * 0.1, -0.5 + 0.5 * limp, 1), UP);
+    }
+    const toHere = root.matrixWorld.clone().invert();
+    for (const s of ['L', 'R']) {
+      const out = s === 'L' ? 1 : -1;
+      const S = jointAt(`arm${s}`, 'spine');
+      const spread = S.clone().add(V(out * 0.5, -0.12, -0.08));
+      const wrist = grab ? grab.clone().applyMatrix4(toHere).add(V(out * 0.04, -0.04, -0.03)).lerp(spread, limp) : spread;
+      const fingers = V(-out * 0.2, 0.7, 0.6).lerp(V(out, -0.1, 0.2), limp).normalize();
+      arm(s, wrist, V(out * 0.8, -0.5, -0.1), V(out * 0.35, -0.55, 0.75), fingers, V(-out, 0.3, 0).lerp(V(0, 0, 1), limp));
+    }
+  }
+
   return {
     root,
     id,
     own,
     style,
     step(dt) {
+      if (saved) return;
       step(dt);
       if (!own) layer(dt, play.w);
     },
+    // the whole body, for a cinematic (#136): see perform() and dangle()
+    has: (name) => !!whole[name],
+    perform,
+    dangle,
+    giveBack,
+    // where a clip puts the hips at t (character space, metres)
+    clipHips(name, t) {
+      const c = whole[name];
+      const hips = c && c.tracks.find(([b, prop]) => b === bones.hips && prop === 'position');
+      return hips ? V(...hips[2].evaluate(clamp(t, 0, c.duration))) : rest.hips.clone();
+    },
+    // standing at rest: how high the neck (the head's joint) and the hips are (metres)
+    neckHeight: rest.head.y,
+    hipHeight: rest.hips.y,
+    handWorld: (out = V(0, 0, 0)) => bones.handR.getWorldPosition(out),
+    hipsWorld: (out = V(0, 0, 0)) => bones.hips.getWorldPosition(out),
     // plays one of the model's clips (if it has it), after wait seconds
     react(name, wait = 0) {
       if (!clips[name]) return;
@@ -650,6 +766,96 @@ export function createCharacters(world) {
       const r = group.visible && rigs[rel];
       if (!r || r.own) return null;
       return { head: r.headWorld(), shoulder: r.shoulderWorld(), arm: r.armLength };
+    },
+    // the model at rel brings what the grapple needs (#136)
+    grapples: (rel) => group.visible && !!rigs[rel] && GRAPPLE_CLIPS.every((c) => rigs[rel].has(c)),
+    // The grapple (#136, cinema.js): the player at w gets up, grabs the one
+    // at v (who dealt in), lifts them by the neck and throws them down on
+    // the floor beside the table, behind v's chair. Each beat poses both
+    // at a moment of its clip (seconds); end() sits them back down.
+    grapple(w, v) {
+      if (!this.grapples(w) || !rigs[v]) return null;
+      // (looked up every time: the player's own may be loaded again, whole)
+      const body = (rel) => (rigs[rel] && !rigs[rel].own ? rigs[rel] : null);
+      const W = () => rigs[w];
+      const a = SEAT_ANGLE[v];
+      const out = V(Math.sin(a), 0, Math.cos(a));
+      const along = V(Math.cos(a), 0, -Math.sin(a)); // v's right as they sit
+      // v stands out behind their chair, facing w, who has them on his right
+      // and faces the table
+      const spot = out.clone().multiplyScalar(SEAT_DIST + GRAPPLE.out * SCALE).setY(FLOOR);
+      const wAt = spot.clone().addScaledVector(along, -GRAPPLE.apart * SCALE).addScaledVector(out, GRAPPLE.back * SCALE);
+      const wYaw = a + Math.PI;
+      const vYaw = Math.atan2(-along.x, -along.z);
+      const tiltAxis = UP.clone().cross(along).normalize();
+      const sw = SEAT_ANGLE[w];
+      const seat = V(Math.sin(sw) * SEAT_DIST, FLOOR, Math.cos(sw) * SEAT_DIST);
+      // getting up: the clip's chair is higher than ours
+      const sitting = W().clipHips('levantarse', 0).y;
+      const chair = world.chairs[v];
+      const chairShown = chair.visible;
+      chair.visible = false;
+      // where the hand comes down and v lands, lying (the hips, on the floor)
+      W().perform('azote', GRAPPLE.slam[1], wAt, wYaw);
+      const landing = W().handWorld().addScaledVector(along, GRAPPLE.land * SCALE).setY(FLOOR + 0.13 * SCALE);
+      let last = null;
+      let hips0 = null;
+      const victim = (t) => {
+        const dt = last === null ? 0 : Math.max(0, t - last);
+        last = t;
+        const B = body(v);
+        if (!B) return;
+        const [g0, g1] = GRAPPLE.grab;
+        const [s0, s1] = GRAPPLE.slam;
+        const hand = W().handWorld();
+        if (t < s0) {
+          // standing, then hanging from the hand at the neck
+          const held = hand.clone().addScaledVector(along, 0.07 * SCALE).add(V(0, -B.neckHeight * SCALE, 0));
+          held.y = Math.max(FLOOR, held.y);
+          const feet = spot.clone().lerp(held, ease((t - g0) / (g1 - g0)));
+          B.dangle(dt, { feet, yaw: vYaw, kick: clamp((feet.y - FLOOR) / (0.08 * SCALE), 0, 1), grab: hand });
+          hips0 = null;
+          return;
+        }
+        // thrown down on the back, the head away from w
+        if (!hips0) hips0 = B.hipsWorld();
+        const k = clamp((t - s0) / (s1 - s0), 0, 1) ** 2;
+        const hips = hips0.clone().lerp(landing, k);
+        const after = clamp((t - s1) / 0.3, 0, 1);
+        hips.y += Math.sin(Math.PI * after) * 0.05 * SCALE;
+        const tilt = new THREE.Quaternion().setFromAxisAngle(tiltAxis, (k * Math.PI) / 2);
+        const feet = hips.clone().sub(V(0, B.hipHeight * SCALE, 0).applyQuaternion(tilt));
+        B.dangle(dt, { feet, yaw: vYaw, tilt, grab: k < 1 ? hand : null, limp: Math.max(k * 0.5, after) });
+      };
+      return {
+        // world points for the cameras; m: world units per metre
+        spot, wAt, landing, along, out, m: SCALE,
+        head: (who) => (who === 'w' ? W() : rigs[v] || W()).headWorld(),
+        arm: (who) => (who === 'w' ? W() : body(v) || W()).armLength,
+        // w gets up from his chair (v still sitting)
+        rise(t) {
+          const sink = (HIP_Y - FLOOR - sitting * SCALE) * (1 - ease((t - 1.3) / 1.5));
+          W().perform('levantarse', t, seat, sw + Math.PI, { inPlace: true, sink });
+        },
+        // w already beside v's chair, about to grab (v still sitting)
+        ready(t) {
+          W().perform('azote', t, wAt, wYaw);
+        },
+        // the grab, the lift and the throw
+        wrestle(t) {
+          W().perform('azote', t, wAt, wYaw);
+          victim(t);
+        },
+        // w pounds his chest over v on the floor, turned half to them
+        pound(t) {
+          W().perform('pecho', t, wAt, wYaw - Math.PI / 4, { inPlace: true });
+          victim(GRAPPLE.slam[1] + 1);
+        },
+        end() {
+          for (const r of rigs) if (r) r.giveBack();
+          chair.visible = chairShown;
+        },
+      };
     },
     // the player's own character is whole for now (a cinematic of their riichi)
     wholeSelf: () => wholeSelf,
