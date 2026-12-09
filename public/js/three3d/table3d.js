@@ -1696,6 +1696,7 @@ export function createTable3D(container, { onPick, signal } = {}) {
       const p = v.players[ron.seat];
       cinema.grapple({
         stage,
+        thump: thumpTiles,
         name: p.name,
         character: p.character || (fallbackCast && fallbackCast[by]),
         onStop: () => {
@@ -1713,6 +1714,29 @@ export function createTable3D(container, { onPick, signal } = {}) {
       selfShown = true;
       characters.setWholeSelf(true).then(go);
     } else go();
+  }
+
+  // The tiles lying on the table around point (world) jump, up to height
+  // at the middle and less further out, each a little turned (something
+  // landed on the table, or the floor was slapped: the grapple)
+  function thumpTiles(point, radius, height) {
+    const axis = new THREE.Vector3();
+    for (const o of objects.values()) {
+      const p = o.obj.position;
+      if (o.path || !o.obj.visible || p.y > 3) continue;
+      const d = Math.hypot(p.x - point.x, p.z - point.z);
+      // (a chance of its own, the same every run: the lab's)
+      const r = Math.abs(Math.sin(p.x * 12.9898 + p.z * 78.233) * 43758.5453) % 1;
+      const h = height * (1 - d / radius) * (0.6 + 0.8 * r);
+      if (d > radius || h < 0.08) continue;
+      const q = o.obj.quaternion.clone();
+      axis.set(r - 0.5, 0, 0.5 - ((r * 7) % 1)).normalize();
+      const tipped = q.clone().premultiply(new THREE.Quaternion().setFromAxisAngle(axis, (r - 0.5) * 1.2 * h));
+      const top = p.clone().add(new THREE.Vector3(0, h, 0));
+      o.path = { pts: [p.clone(), top, p.clone()], lens: [0, h, 2 * h], total: 2 * h, speed: (2 * h) / (0.22 + 0.12 * h), qk: [{ s: 0, q }, { s: h, q: tipped }, { s: 2 * h, q }] };
+      o.dist = 0;
+      o.wait = 0;
+    }
   }
 
   // every player's character in its seat, as the view names them

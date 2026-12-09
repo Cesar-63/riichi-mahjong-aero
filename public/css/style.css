@@ -2190,6 +2190,52 @@ body:has(#modal.coin) #hud3d :is(.bottom-left, .actions, .ask, .autobar) { visib
   text-shadow: 0 0 calc(10 * var(--px)) #000;
 }
 
+/* ------------------------------------------------ the wrestler's grapple (#136)
+   Manga speed lines while he flies, the move's name across the lower third
+   and the count (1, 2, 3, K.O.) big in the middle. */
+.cine-lines {
+  position: absolute; inset: -10%; opacity: 0; transition: opacity .2s;
+  background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(255, 246, 228, 0) 0deg 2.2deg, rgba(255, 246, 228, .5) 2.2deg 2.6deg, rgba(255, 246, 228, 0) 2.6deg 5.1deg);
+  -webkit-mask-image: radial-gradient(ellipse 60% 55% at 50% 50%, transparent 55%, #000 100%);
+  mask-image: radial-gradient(ellipse 60% 55% at 50% 50%, transparent 55%, #000 100%);
+}
+.cine.lines .cine-lines { opacity: .8; animation: cine-lines .12s steps(2) infinite; }
+@keyframes cine-lines { to { transform: rotate(1.5deg); } }
+.cine-call {
+  position: absolute; left: 50%; bottom: 17%; white-space: nowrap;
+  font-family: var(--f-mincho); font-weight: 800; font-size: calc(64 * var(--px)); letter-spacing: .06em;
+  color: #fff2d6; text-shadow: calc(4 * var(--px)) calc(4 * var(--px)) 0 var(--seal-red), 0 0 calc(20 * var(--px)) rgba(0, 0, 0, .9);
+  transform: translate(-50%, 0) skewX(-10deg) scale(1.6); opacity: 0;
+}
+.cine.call .cine-call { animation: cine-call 1.3s cubic-bezier(.2, .9, .3, 1.2) forwards; }
+@keyframes cine-call {
+  0% { transform: translate(-50%, 0) skewX(-10deg) scale(1.6); opacity: 0; }
+  15% { transform: translate(-50%, 0) skewX(-10deg) scale(1); opacity: 1; }
+  80% { transform: translate(-50%, 0) skewX(-10deg) scale(.96); opacity: 1; }
+  100% { transform: translate(-50%, 0) skewX(-10deg) scale(.94); opacity: 0; }
+}
+.cine-count {
+  position: absolute; left: 50%; top: 46%;
+  font-family: var(--f-mincho); font-weight: 800; font-size: calc(190 * var(--px)); line-height: 1;
+  color: #fff2d6; text-shadow: calc(6 * var(--px)) calc(6 * var(--px)) 0 var(--seal-red), 0 0 calc(30 * var(--px)) rgba(0, 0, 0, .9);
+  transform: translate(-50%, -50%) scale(2.2); opacity: 0;
+}
+.cine-count.ko { color: #ffd75a; font-size: calc(170 * var(--px)); letter-spacing: .04em; }
+.cine.count .cine-count { animation: cine-count .65s cubic-bezier(.2, .9, .3, 1.25) forwards; }
+.cine.count .cine-count.ko { animation-duration: 2s; }
+@keyframes cine-count {
+  0% { transform: translate(-50%, -50%) scale(2.2); opacity: 0; }
+  25% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  80% { transform: translate(-50%, -50%) scale(.95); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(.9); opacity: 0; }
+}
+.cine.count .cine-count.ko { animation-name: cine-ko; }
+@keyframes cine-ko {
+  0% { transform: translate(-50%, -50%) scale(2.6) rotate(-8deg); opacity: 0; }
+  12% { transform: translate(-50%, -50%) scale(1) rotate(-4deg); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(1.06) rotate(-4deg); opacity: 1; }
+}
+
 /* ------------------------------------------------------- modo garito (#66) */
 .fields .cheats-field { display: none; }
 #entry.practice:not(.city) .fields .cheats-field { display: flex; }

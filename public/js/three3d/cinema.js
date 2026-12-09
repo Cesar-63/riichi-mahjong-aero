@@ -39,8 +39,19 @@
 //   4. low on the floor, a crash zoom: the throw, tremble and flash;
 //   5. from the floor, past the one lying there: he pounds his chest.
 //
+// When the model also has the clips for it (DIVE_CLIPS in characters.js),
+// the long version instead of 5, a dive from the table like from the top
+// rope:
+//
+//   5. from the floor: he jumps up onto the table (the tiles jump);
+//   6. very low, up at him: both arms up to the crowd (¡DESDE LA MESA!);
+//   7. behind him and above: crouched at the edge, the other one below;
+//   8. alongside, in slow motion, speed lines: the flight, flat;
+//   9. low, a crash zoom: the splash (¡PLANCHA!), dust, tremble and flash;
+//  10. beside them on the floor: the count, 1, 2, 3, K.O.
+//
 // characters.js poses both bodies (grapple()); the server gives the result
-// that much more time too.
+// that much more time too (the long version's).
 import { CHARACTERS, characterId } from '../shared/characters.js';
 
 // what the card says under the name: why this riichi is a big one
@@ -50,6 +61,12 @@ export const BLOOD_SHOTS = { face: 1.4, tube: 1.15, pour: 1.25, level: 1.0, afte
 // the grapple's shots, in seconds: getting up, the other's face, the lift,
 // the throw and the chest pounding
 export const GRAPPLE_SHOTS = { rise: 1.4, face: 0.9, lift: 2.35, slam: 1.15, pound: 1.9 };
+// and the long one, with the dive from the table: the same first four, then
+// up onto the table, to the crowd, crouched at the edge, the flight (in slow
+// motion), the hit and the count
+export const DIVE_SHOTS = { rise: 1.4, face: 0.8, lift: 2.1, slam: 1.15, hop: 1.25, cheer: 1.2, crouch: 0.9, fly: 1.6, hit: 0.9, count: 3.0 };
+const FLOOR_Y = -20; // (world.js: the floor)
+const TABLE_REACH = 22; // (every tile on the table, from its middle)
 
 const smooth = (u) => u * u * (3 - 2 * u);
 const easeOut = (u) => 1 - (1 - u) * (1 - u);
@@ -67,6 +84,7 @@ export function createCinema({ THREE, world, container }) {
     <div class="cine-card"><img alt=""><div class="cine-text"><b class="cine-kanji">立直</b><span class="cine-name"></span><span class="cine-sub">RIICHI</span></div></div>
     <div class="cine-pulse"></div>
     <div class="cine-drop"><b></b><span></span></div>
+    <div class="cine-lines"></div><div class="cine-call"></div><div class="cine-count"></div>
     <div class="cine-flash"></div>`;
   container.appendChild(root);
   const card = root.querySelector('.cine-card');
@@ -96,7 +114,7 @@ export function createCinema({ THREE, world, container }) {
     const { onStop } = playing;
     playing = null;
     world.stopShots();
-    root.classList.remove('on', 'card', 'flash', 'blood', 'drop', 'settle');
+    root.classList.remove('on', 'card', 'flash', 'blood', 'drop', 'settle', 'lines', 'call', 'count');
     if (onStop) onStop();
     announce(false);
   }
@@ -304,33 +322,36 @@ export function createCinema({ THREE, world, container }) {
   }
 
   // The grapple. stage: characters.grapple() (the two bodies, and where
-  // things are); name, character: the wrestler's, for the card. onStop:
-  // when it ends, however.
-  function grapple({ stage, name, character, onStop }) {
+  // things are); name, character: the wrestler's, for the card. thump(point,
+  // radius, height): the tiles on the table around point jump (table3d).
+  // onStop: when it ends, however.
+  function grapple({ stage, name, character, thump = () => {}, onStop }) {
     stop();
-    const S = GRAPPLE_SHOTS;
+    const long = stage.dives;
+    const S = long ? DIVE_SHOTS : GRAPPLE_SHOTS;
     const m = stage.m;
-    const T1 = S.rise;
-    const T2 = T1 + S.face;
-    const T3 = T2 + S.lift;
-    const T4 = T3 + S.slam;
+    const up = V(0, 1, 0);
+    // the shots' ends, in seconds from the start
+    const ends = {};
+    let at = 0;
+    for (const [k, d] of Object.entries(S)) ends[k] = at += d;
+    const from = (k) => ends[k] - S[k];
     // the clip's moments: the lift goes from 0.3 s to the start of the
     // throw (3.35 s), sped up; the throw at its own pace
     const LIFT = [0.3, 3.35];
-    const lift = (t) => lerp(LIFT[0], LIFT[1], (t - T2) / S.lift);
     const shots = [];
     // 1. his face, getting up: from where it was, over the table, the
     // camera looks up as it rises
-    let from = null;
+    let start = null;
     shots.push({
       dur: S.rise,
       frame(u) {
         const head = stage.head('w');
-        if (!from) {
+        if (!start) {
           const inward = V(-head.x, 0, -head.z).normalize();
-          from = head.clone().addScaledVector(inward, 1.05 * m).addScaledVector(V(0, 1, 0).cross(inward), 0.22 * m).add(V(0, -0.08 * m, 0));
+          start = head.clone().addScaledVector(inward, 1.05 * m).addScaledVector(up.clone().cross(inward), 0.22 * m).add(V(0, -0.08 * m, 0));
         }
-        return { pos: from.clone().add(V(0, lerp(0, 0.1, u) * m, 0)), target: head.clone().add(V(0, 0.1 * m, 0)), fov: lerp(40, 50, smooth(u)), roll: lerp(0.06, 0.12, u) };
+        return { pos: start.clone().add(V(0, lerp(0, 0.1, u) * m, 0)), target: head.clone().add(V(0, 0.1 * m, 0)), fov: lerp(40, 50, smooth(u)), roll: lerp(0.06, 0.12, u) };
       },
     });
     // 2. the other one's face
@@ -356,32 +377,152 @@ export function createCinema({ THREE, world, container }) {
         return { pos, target, fov: lerp(58, 36, z), roll: 0.12 };
       },
     });
-    // 5. from the floor past the one lying there, up at him
-    shots.push({
-      dur: S.pound,
-      frame(u) {
-        const pos = land.clone().addScaledVector(stage.along, lerp(0.95, 0.85, smooth(u)) * m).addScaledVector(stage.out, -0.4 * m).add(V(0, 0.25 * m, 0));
-        const target = stage.wAt.clone().add(V(0, lerp(1.15, 1.25, smooth(u)) * m, 0));
-        return { pos, target, fov: lerp(52, 48, smooth(u)), roll: lerp(-0.1, -0.05, u) };
-      },
-    });
+    if (!long) {
+      // 5. from the floor past the one lying there, up at him
+      shots.push({
+        dur: S.pound,
+        frame(u) {
+          const pos = land.clone().addScaledVector(stage.along, lerp(0.95, 0.85, smooth(u)) * m).addScaledVector(stage.out, -0.4 * m).add(V(0, 0.25 * m, 0));
+          const target = stage.wAt.clone().add(V(0, lerp(1.15, 1.25, smooth(u)) * m, 0));
+          return { pos, target, fov: lerp(52, 48, smooth(u)), roll: lerp(-0.1, -0.05, u) };
+        },
+      });
+    } else {
+      const { perch, chest, dir } = stage;
+      const side = up.clone().cross(dir).normalize();
+      const P = (base, f, s, h) => base.clone().addScaledVector(dir, f * m).addScaledVector(side, s * m).add(V(0, h * m, 0));
+      // 5. from the floor past the one lying there: up onto the table
+      shots.push({
+        dur: S.hop,
+        frame(u) {
+          const target = stage.wAt.clone().lerp(perch, smooth(Math.min(1, u * 1.3))).add(V(0, lerp(1.0, 1.55, smooth(u)) * m, 0));
+          return { pos: P(chest, 0.8, 0.7, 0.35), target, fov: 52, roll: -0.06 };
+        },
+      });
+      // 6. very low, by the one on the floor: up at him on the table, the
+      // lamp behind him
+      shots.push({
+        dur: S.cheer,
+        frame: (u) => ({ pos: P(chest, lerp(0.5, 0.42, u), 0.32, 0.14), target: P(perch, 0, 0, lerp(1.6, 1.8, smooth(u))), fov: lerp(66, 60, smooth(u)), roll: -0.12 }),
+      });
+      // 7. behind him and above, down past him at the one on the floor
+      shots.push({
+        dur: S.crouch,
+        frame: (u) => ({ pos: P(perch, lerp(-2.2, -1.9, u), 1.1, lerp(2.3, 2.1, smooth(u))), target: P(perch.clone().lerp(chest, 0.25), 0, 0, lerp(0.8, 1.1, smooth(u))), fov: lerp(62, 58, smooth(u)), roll: 0.05 }),
+      });
+      // 8. the flight, in slow motion: alongside him, low
+      const half = perch.clone().lerp(chest, 0.5).setY(chest.y);
+      shots.push({
+        dur: S.fly,
+        frame: (u) => ({ pos: P(half, lerp(-0.3, 0.15, u), 2.4, lerp(1.0, 0.5, u)), target: stage.hips(), fov: lerp(62, 52, u), roll: lerp(0.04, -0.04, u) }),
+      });
+      // 9. the hit: low on the floor, a crash zoom
+      shots.push({
+        dur: S.hit,
+        frame(u) {
+          const z = easeOut(Math.min(1, u * 4));
+          return { pos: P(chest, -0.2, 0, 0.45).addScaledVector(stage.along, lerp(2.5, 2.0, z) * m), target: chest.clone().add(V(0, 0.25 * m, 0)), fov: lerp(60, 44, z), roll: 0.1 };
+        },
+      });
+      // 10. the count, on the floor beside them
+      shots.push({
+        dur: S.count,
+        frame: (u) => ({ pos: P(chest, 1.6, 0.3, 1.0).addScaledVector(stage.along, -2.0 * m), target: chest.clone().add(V(0, 0.15 * m, 0)), fov: lerp(52, 46, smooth(u)), roll: lerp(-0.05, -0.1, u) }),
+      });
+    }
 
     begin(shots, { kind: 'grapple', onStop, kanji: '投', name, character, sub: 'RON · ¡LLAVE!', cardOut: S.rise });
+    const lift = (t) => lerp(LIFT[0], LIFT[1], (t - ends.face) / S.lift);
     playing.tick = (t) => {
-      if (t < T1) stage.rise(1.1 + t * 1.55);
-      else if (t < T2) stage.ready(LIFT[0]);
-      else if (t < T3) stage.wrestle(lift(t));
-      else if (t < T4) stage.wrestle(LIFT[1] + (t - T3));
-      else stage.pound(0.6 + (t - T4) * 1.25);
+      if (t < ends.rise) stage.rise(1.1 + t * 1.55);
+      else if (t < ends.face) stage.ready(LIFT[0]);
+      else if (t < ends.lift) stage.wrestle(lift(t));
+      else if (t < ends.slam) stage.wrestle(LIFT[1] + (t - ends.lift));
+      else if (!long) stage.pound(0.6 + (t - ends.slam) * 1.25);
+      else if (t < ends.hop) stage.hop(0.3 + (t - from('hop')) * 1.05);
+      else if (t < ends.cheer) stage.cheer(0.15 + (t - from('cheer')) * 1.1);
+      else if (t < ends.crouch) stage.crouch(0.4 + (t - from('crouch')) * 1.28);
+      else if (t < ends.fly) stage.fly((t - from('fly')) / S.fly);
+      else stage.pin(t - ends.fly);
     };
     playing.tick(0);
     // the hand at the neck, and the throw hitting the floor
-    later((T2 + (0.65 - LIFT[0]) / ((LIFT[1] - LIFT[0]) / S.lift)) * 1000, () => world.shake(0.15));
-    later((T3 + 0.25) * 1000, () => {
+    later((ends.face + (0.65 - LIFT[0]) / ((LIFT[1] - LIFT[0]) / S.lift)) * 1000, () => world.shake(0.15));
+    later((ends.lift + 0.25) * 1000, () => {
       world.shake(0.9);
+      flashNow();
+      dust(land, 1);
+      if (long) call('¡AZOTE!');
+    });
+    if (!long) return;
+    // up on the table: the tiles jump
+    later((from('hop') + (1.1 - 0.3) / 1.05) * 1000, () => {
+      world.shake(0.35);
+      thump(stage.perch, 9, 1.4);
+    });
+    later((from('cheer') + 0.35) * 1000, () => call('¡DESDE LA MESA!'));
+    later(from('fly') * 1000, () => {
+      thump(stage.perch, 7, 0.9);
+      root.classList.add('lines');
+    });
+    later(ends.fly * 1000, () => {
+      root.classList.remove('lines');
+      world.shake(1.3);
+      flashNow();
+      dust(stage.chest, 1.5);
+      call('¡PLANCHA!');
+    });
+    // the count, the floor slapped: one, two, three
+    ['1', '2', '3'].forEach((n, i) => later((ends.hit + 0.35 + i * 0.7) * 1000, () => {
+      count(n);
+      world.shake(0.3);
+      thump(V(0, 0, 0), TABLE_REACH, 0.5);
+    }));
+    later((ends.hit + 0.35 + 3 * 0.7) * 1000, () => {
+      count('K.O.', true);
       flashNow();
     });
   }
+  // the name of a move, big, across the lower third
+  function call(text) {
+    const el = root.querySelector('.cine-call');
+    el.textContent = text;
+    root.classList.remove('call');
+    void el.offsetWidth; // (again from the start)
+    root.classList.add('call');
+  }
+  // the count in the middle: a number, or the end (ko)
+  function count(text, ko = false) {
+    const el = root.querySelector('.cine-count');
+    el.textContent = text;
+    el.classList.toggle('ko', ko);
+    root.classList.remove('count');
+    void el.offsetWidth;
+    root.classList.add('count');
+  }
+  // a ring of dust on the floor where something hit it
+  const dusts = [];
+  const dustMat = new THREE.MeshBasicMaterial({ color: 0xcdb894, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  const dustGeo = new THREE.RingGeometry(0.55, 1, 40).rotateX(-Math.PI / 2);
+  function dust(point, size) {
+    const mesh = new THREE.Mesh(dustGeo, dustMat.clone());
+    mesh.position.set(point.x, FLOOR_Y + 0.2, point.z);
+    world.scene.add(mesh);
+    dusts.push({ mesh, t: 0, size });
+  }
+  world.onTick((dt) => {
+    for (const d of [...dusts]) {
+      d.t += dt;
+      const u = d.t / 0.8;
+      d.mesh.scale.setScalar(lerp(3, 16, easeOut(Math.min(1, u))) * d.size);
+      d.mesh.material.opacity = 0.55 * (1 - Math.min(1, u));
+      if (u >= 1 || !playing) {
+        d.mesh.removeFromParent();
+        d.mesh.material.dispose();
+        dusts.splice(dusts.indexOf(d), 1);
+      }
+    }
+  });
 
   return {
     riichi,

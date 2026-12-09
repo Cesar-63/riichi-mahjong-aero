@@ -30,7 +30,7 @@ export const TIMING = {
   bloodCinemaMs: Number(env.BLOOD_CINEMA_SECONDS ?? 7) * 1000,
   // and when a wrestler wins by ron, for his grapple, before the hand is
   // shown (#136, cinema.js GRAPPLE_SHOTS)
-  grappleCinemaMs: Number(env.GRAPPLE_CINEMA_SECONDS ?? 8.5) * 1000,
+  grappleCinemaMs: Number(env.GRAPPLE_CINEMA_SECONDS ?? 15) * 1000,
   offlineMs: 1500, // decision time for disconnected players
   offlineAfterMs: 10000,
 };

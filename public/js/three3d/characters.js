@@ -93,6 +93,16 @@ const CLIP_HEAD = { burla: 0.2 };
 // the hand gets to the neck and the throw comes down
 const GRAPPLE_CLIPS = ['levantarse', 'azote', 'pecho'];
 const GRAPPLE = { out: 0.42, apart: 0.55, back: 0.1, land: 0.9, grab: [0.5, 0.75], slam: [3.35, 3.6] };
+// The long version, when the model also brings these: up onto the table
+// ('saltar'), to the crowd ('saludar') and a dive from it onto the one on
+// the floor ('plancha', its flight with the arms open). Where he lands
+// (metres): across their chest, `chest` past their hips, his hips `pile`
+// over the floor; how high the flight goes over the straight line, and how
+// much flatter than the clip he flies and lies
+const DIVE_CLIPS = ['saltar', 'saludar', 'plancha'];
+// pitch: what the clip lacks to fly flat (it leans 47° at most, at 1.9 s)
+const DIVE = { chest: 0.18, pile: 0.4, arc: 0.35, pitch: 0.75, edge: 2.5, from: 1.55, to: 1.9 };
+const lerpAngle = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 const FWD = new THREE.Vector3(0, 0, 1);
 const UP = new THREE.Vector3(0, 1, 0);
 const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -539,18 +549,22 @@ function makeRig(gltf, id, rel, own) {
     armWas.L = armWas.R = null;
   }
   // the clip `name` at t seconds, the root (the feet) at `at` (world)
-  // turned yaw; inPlace: the hips kept over `at` instead (the clip walks)
-  function perform(name, t, at, yaw, { inPlace = false, sink = 0 } = {}) {
+  // turned yaw; inPlace: the hips kept over `at` instead (the clip walks);
+  // hipsAt: the hips right there (world), whatever the clip does with them;
+  // pitch: tipped forward that much more (radians: a dive)
+  const pitchQ = new THREE.Quaternion();
+  function perform(name, t, at, yaw, { inPlace = false, sink = 0, hipsAt = null, pitch = 0 } = {}) {
     const c = whole[name];
     if (!c) return;
     takeOver();
     const tt = clamp(t, 0, c.duration);
     for (const [b, prop, track] of c.tracks) b[prop].fromArray(track.evaluate(tt));
-    root.rotation.set(0, yaw, 0);
-    root.position.copy(at);
-    if (inPlace) {
-      const h = bones.hips.position;
-      root.position.sub(V(h.x, 0, h.z).applyAxisAngle(UP, yaw).multiplyScalar(SCALE));
+    root.quaternion.setFromAxisAngle(UP, yaw).multiply(pitchQ.setFromAxisAngle(V(1, 0, 0), pitch));
+    const h = bones.hips.position;
+    if (hipsAt) root.position.copy(hipsAt).sub(h.clone().multiplyScalar(SCALE).applyQuaternion(root.quaternion));
+    else {
+      root.position.copy(at);
+      if (inPlace) root.position.sub(V(h.x, 0, h.z).applyAxisAngle(UP, yaw).multiplyScalar(SCALE));
     }
     root.position.y += sink;
     root.updateMatrixWorld(true);
@@ -800,7 +814,8 @@ export function createCharacters(world) {
       const landing = W().handWorld().addScaledVector(along, GRAPPLE.land * SCALE).setY(FLOOR + 0.13 * SCALE);
       let last = null;
       let hips0 = null;
-      const victim = (t) => {
+      // jolt: how hard they are hit lying there (the dive)
+      const victim = (t, jolt = 0) => {
         const dt = last === null ? 0 : Math.max(0, t - last);
         last = t;
         const B = body(v);
@@ -822,11 +837,22 @@ export function createCharacters(world) {
         const k = clamp((t - s0) / (s1 - s0), 0, 1) ** 2;
         const hips = hips0.clone().lerp(landing, k);
         const after = clamp((t - s1) / 0.3, 0, 1);
-        hips.y += Math.sin(Math.PI * after) * 0.05 * SCALE;
+        hips.y += Math.sin(Math.PI * after) * 0.05 * SCALE - jolt * 0.04 * SCALE;
         const tilt = new THREE.Quaternion().setFromAxisAngle(tiltAxis, (k * Math.PI) / 2);
         const feet = hips.clone().sub(V(0, B.hipHeight * SCALE, 0).applyQuaternion(tilt));
-        B.dangle(dt, { feet, yaw: vYaw, tilt, grab: k < 1 ? hand : null, limp: Math.max(k * 0.5, after) });
+        B.dangle(dt, { feet, yaw: vYaw, tilt, grab: k < 1 ? hand : null, limp: Math.max(k * 0.5, after) * (1 - jolt * 0.6), kick: jolt });
       };
+      const down = GRAPPLE.slam[1] + 1; // v lying still
+      // the dive: from the table's edge on v's side, across v's chest
+      const dives = DIVE_CLIPS.every((c) => W().has(c));
+      const chest = landing.clone().addScaledVector(along, DIVE.chest * SCALE);
+      const edge = TABLE / 2 - DIVE.edge;
+      const perch = out.clone().multiplyScalar(edge).addScaledVector(along, clamp(chest.dot(along), -edge, edge)).setY(0);
+      const dir = chest.clone().sub(perch).setY(0).normalize();
+      const dYaw = Math.atan2(dir.x, dir.z);
+      const hYaw = Math.atan2(perch.x - wAt.x, perch.z - wAt.z);
+      const pile = chest.clone().setY(FLOOR + DIVE.pile * SCALE);
+      let flyFrom = null;
       return {
         // world points for the cameras; m: world units per metre
         spot, wAt, landing, along, out, m: SCALE,
@@ -849,7 +875,42 @@ export function createCharacters(world) {
         // w pounds his chest over v on the floor, turned half to them
         pound(t) {
           W().perform('pecho', t, wAt, wYaw - Math.PI / 4, { inPlace: true });
-          victim(GRAPPLE.slam[1] + 1);
+          victim(down);
+        },
+        // the long version: the dive from the table (when the model has it)
+        dives, perch, chest, dir,
+        hips: () => W().hipsWorld(),
+        // up onto the table (the clip jumps on the spot: carried there)
+        hop(t) {
+          const at = wAt.clone().lerp(perch, ease((t - 0.45) / 0.6));
+          at.y = FLOOR + (perch.y - FLOOR) * ease((t - 0.5) / 0.55);
+          W().perform('saltar', t, at, lerpAngle(wYaw, hYaw, ease((t - 0.1) / 0.4)), { inPlace: true });
+          victim(down);
+        },
+        // up there, both arms up to the crowd, turning to v
+        cheer(t) {
+          W().perform('saludar', t, perch, lerpAngle(hYaw, dYaw, ease(t / 0.6)), { inPlace: true });
+          victim(down);
+        },
+        // crouched at the edge, about to jump
+        crouch(t) {
+          W().perform('plancha', t, perch, dYaw, { inPlace: true });
+          flyFrom = null;
+          victim(down);
+        },
+        // the flight, k from 0 (off the edge) to 1 (on v)
+        fly(k) {
+          if (!flyFrom) flyFrom = W().hipsWorld();
+          const hipsAt = flyFrom.clone().lerp(pile, k).add(V(0, 4 * k * (1 - k) * DIVE.arc * SCALE, 0));
+          W().perform('plancha', DIVE.from + (DIVE.to - DIVE.from) * k, null, dYaw, { hipsAt, pitch: DIVE.pitch * ease(k) });
+          victim(down);
+        },
+        // lying across v: u seconds after the hit
+        pin(u) {
+          const hit = Math.exp(-u * 7) * Math.sin(Math.min(Math.PI, u * 14));
+          const hipsAt = pile.clone().add(V(0, -Math.max(0, hit) * 0.05 * SCALE, 0));
+          W().perform('plancha', DIVE.to, null, dYaw, { hipsAt, pitch: DIVE.pitch });
+          victim(down + u, clamp(1 - u * 2.5, 0, 1));
         },
         end() {
           for (const r of rigs) if (r) r.giveBack();

@@ -1051,16 +1051,21 @@ ficha. En la ciudad, Ryuji está sentado en el jansou.
 El luchador (en preparación, hecho con Meshy: #132) tiene una cinemática
 propia: cuando **gana por ron**, antes de mostrar la mano se levanta de la
 silla, agarra del cuello al que se la dio, lo levanta en el aire y lo azota
-contra el suelo junto a la mesa (temblor y destello), y se golpea el pecho
-con el otro tirado a sus pies. Después vuelven los dos a sus sillas y sigue
-el resultado. Funciona contra cualquier personaje, con modelo viejo o nuevo,
-y desde cualquier asiento (si eres tú, tu personaje aparece entero), también
-con doble ron si uno de los que ganan es él. El servidor le da 8,5 segundos
+contra el suelo junto a la mesa (temblor y destello). Después sube de un
+salto a la mesa como a la tercera cuerda (las fichas brincan), saluda al
+público con los brazos en alto, se agacha en el borde y se lanza en plancha
+sobre el otro, en cámara lenta. Al caer: polvo, temblor, «¡PLANCHA!» y la
+cuenta, 1, 2, 3… K.O. Después vuelven los dos a sus sillas y sigue el
+resultado. (Con un modelo que no traiga las animaciones del salto, en vez de
+la plancha se golpea el pecho con el otro tirado a sus pies.) Funciona
+contra cualquier personaje, con modelo viejo o nuevo, y desde cualquier asiento (si eres tú, tu personaje aparece entero), también
+con doble ron si uno de los que ganan es él. El servidor le da 15 segundos
 más a la hoja de resultado (`GRAPPLE_CINEMA_SECONDS`). Un clic en la mesa la
 salta, y se apaga con las otras cinemáticas en **Configuración**.
 
 Sale con cualquier modelo que traiga las animaciones de levantarse, la llave
-y golpearse el pecho (`public/js/three3d/characters.js`, `grapple()`; los
+y golpearse el pecho, y la plancha con las de saltar, saludar y lanzarse
+(`public/js/three3d/characters.js`, `grapple()`; los
 planos, en `cinema.js`). El luchador todavía no se puede elegir: su modelo
 no está en el repositorio. En el laboratorio se prueba con la escena **Ron
 entre rivales (la llave)** y `lab.html?modelo=kaito:luchador`, que le pone a
@@ -1146,7 +1151,7 @@ Variables opcionales: `TURN_SECONDS` (5), `BANK_SECONDS` (10),
 `RESULT_SECONDS` (20, tiempo para cerrar la pantalla de resultado; cuenta desde que termina la mano, antes de la revelación y el pago con palitos),
 `CINEMA_SECONDS` (5, pausa de todos los relojes tras un riichi con cinemática, el de quien va último o cualquiera en la última mano; 0 la quita),
 `BLOOD_CINEMA_SECONDS` (7, tiempo extra de la hoja de resultado cuando un pago le quita sangre a un jugador, para su cinemática; 0 lo quita),
-`GRAPPLE_CINEMA_SECONDS` (8,5, tiempo extra de la hoja de resultado cuando el luchador gana por ron, para su llave; 0 lo quita),
+`GRAPPLE_CINEMA_SECONDS` (15, tiempo extra de la hoja de resultado cuando el luchador gana por ron, para su llave; 0 lo quita),
 `RECORD_DAYS` (365, días que se guarda cada partida para verla de nuevo),
 `SPECTATOR_DELAY_SECONDS` (120, retraso con que un espectador ve una sala en curso; ver [Ver partidas](#ver-partidas)).
 

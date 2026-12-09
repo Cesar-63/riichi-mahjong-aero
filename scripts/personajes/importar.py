@@ -103,8 +103,15 @@ CHARACTERS = {
             'Chest_Pound_Taunt': 'pecho',
             'walking_man': 'caminar',
             'running': 'correr',
+            # the dive from the table (#136): up onto it, to the crowd and
+            # the splash
+            'Regular_Jump': 'saltar',
+            'Cheer_with_Both_Hands_Up': 'saludar',
+            'Jump_with_Arms_Open': 'plancha',
         },
-        'extra': ['luchador_caminar.glb', 'luchador_correr.glb'],
+        'extra': ['luchador_caminar.glb', 'luchador_correr.glb', 'luchador_plancha.glb'],
+        # seconds kept of a clip: the dive stops on top of the other one
+        'cut': {'plancha': 2.0},
     },
 }
 
@@ -365,6 +372,9 @@ def rebuild(src, cfg):
         if meshy not in src['clips']:
             sys.exit(f'falta la animación {meshy}')
         times, frames = src['clips'][meshy]
+        if ours in cfg.get('cut', {}):
+            keep = times <= cfg['cut'][ours] + 1e-6
+            times, frames = times[keep], [f for f, k in zip(frames, keep) if k]
         rot = {n: [] for n in names}
         hips = []
         for f in frames:
