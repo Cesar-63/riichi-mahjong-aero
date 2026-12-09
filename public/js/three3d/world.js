@@ -14,8 +14,9 @@ export const FOV = 40; // the camera's field of view, unless a view sets its own
 const PLAYER_VIEW = { height: 15.5, back: 16.5, lookY: 6.6, lookZ: 2.8, fov: 48 };
 
 // signal: an AbortSignal that removes the window listeners (the lab makes
-// a fresh table for every run)
-export function createWorld(container, { signal } = {}) {
+// a fresh table for every run); fps: draw at most this many frames a second
+// (the menu's background, lobby3d.js, needs no more)
+export function createWorld(container, { signal, fps = 0 } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -190,7 +191,10 @@ export function createWorld(container, { signal } = {}) {
   // them (#72: with software rendering, a few seconds in the menu froze the
   // next game for half a minute).
   let active = true;
-  const loop = () => {
+  let drawn = -Infinity;
+  const loop = (now) => {
+    if (fps && now - drawn < 1000 / fps - 4) return;
+    drawn = now;
     const dt = Math.min(clock.getDelta(), 0.1);
     const t = clock.elapsedTime;
     applyLight();
@@ -270,6 +274,9 @@ export function createWorld(container, { signal } = {}) {
 
   return {
     THREE, scene, camera, renderer, chairs: lights.chairs, onTick: (f) => tickers.push(f), fit, RoundedBoxGeometry, signal,
+    // the parlour's pieces: { lamp, hemi, ambient, chairs, floor, table }
+    // (table: a group with the felt, the frame, the apron and the legs)
+    parlour: lights,
     setView: (m) => { mode = m; announce(); },
     // where the camera is heading: { pos, target, fov } of the view in use
     viewTarget: () => { const v = current(); return { pos: v.pos, target: v.target, fov: v.fov || FOV }; },
@@ -363,7 +370,7 @@ function feltTexture() {
 }
 
 // Wood with long grain lines, darker streaks and a few knots.
-function woodTexture(base, dark, light) {
+export function woodTexture(base, dark, light) {
   const c = document.createElement('canvas');
   c.width = 1024;
   c.height = 256;
@@ -449,13 +456,17 @@ function mitredRail(inner, width, height) {
 }
 
 function addParlour(group) {
+  // the table itself (felt, frame, apron and legs), in one group so the
+  // menu's background can set a second one in the room (lobby3d.js)
+  const table = new THREE.Group();
+  group.add(table);
   const felt = new THREE.Mesh(
     new THREE.BoxGeometry(TABLE, 0.8, TABLE),
     new THREE.MeshStandardMaterial({ map: feltTexture(), roughness: 0.95, envMapIntensity: 0.3 }),
   );
   felt.position.y = -0.4;
   felt.receiveShadow = true;
-  group.add(felt);
+  table.add(felt);
   // wooden frame: four rails a little above the felt, cut at 45 degrees so
   // they meet in a diagonal (mitre) joint at every corner; plain unvarnished
   // wood weathered to a dark grey, as on Tetsuya's tables
@@ -474,15 +485,15 @@ function addParlour(group) {
     rail.rotation.y = a;
     rail.castShadow = true;
     rail.receiveShadow = true;
-    group.add(rail);
+    table.add(rail);
   }
   const apron = new THREE.Mesh(new THREE.BoxGeometry(TABLE + 2 * R, 2.4, TABLE + 2 * R), darkWood);
   apron.position.y = -1.8;
-  group.add(apron);
+  table.add(apron);
   for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     const leg = new THREE.Mesh(new THREE.BoxGeometry(1.6, 18, 1.6), darkWood);
     leg.position.set(x * (TABLE / 2 - 0.5), -11, z * (TABLE / 2 - 0.5));
-    group.add(leg);
+    table.add(leg);
   }
   // chairs around the table, only their backs catch the lamp light
   const chairMat = new THREE.MeshStandardMaterial({ color: 0x55504a, roughness: 0.6 });
@@ -526,5 +537,5 @@ function addParlour(group) {
   lamp.shadow.camera.near = 12;
   lamp.shadow.camera.far = 60;
   group.add(lamp, lamp.target);
-  return { lamp, hemi, ambient, chairs, floor };
+  return { lamp, hemi, ambient, chairs, floor, table };
 }
