@@ -1957,8 +1957,8 @@ body:has(#modal.result) #hud3d :is(.bottom-left, .actions, .ask, .autobar) { vis
 /* --------------------------------------------------------- blood duel */
 /* The blood duel (js/blood-ui.js): the option, the cc each duelist lost,
    the coin, and the screen as the player bleeds. */
-#w-blood { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 18px 2px; font-family: var(--f-hand); font-size: 19px; color: var(--chalk-soft); border-top: 2px solid rgba(236, 232, 220, .14); }
-#w-blood b { font-weight: 400; color: var(--chalk-yellow); }
+#w-blood, #w-cards { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 18px 2px; font-family: var(--f-hand); font-size: 19px; color: var(--chalk-soft); border-top: 2px solid rgba(236, 232, 220, .14); }
+#w-blood b, #w-cards b { font-weight: 400; color: var(--chalk-yellow); }
 
 .tag.blood { color: #f6efdb; background: #7a1a16; padding: 1px 5px; white-space: nowrap; }
 .tag.blood.s2 { background: #9b130e; }
@@ -2406,3 +2406,170 @@ body:has(#city:not(.hidden) .city-hud:not(.hidden)) #report-btn { top: 64px; bot
 }
 /* (with the relief's tags the name of who plays must still show) */
 #game .seatcard .plaque:has(.tag.relay) b { min-width: 3.5em; }
+
+/* ------------------------------------------------------ Saki cards (#137) */
+#entry.tozai .fields .cards-field { display: none; }
+.cards-field a { color: var(--chalk-yellow); }
+/* a card as it is printed: name and school on a band, the ability under it */
+.saki-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 0 8px;
+  color: var(--ink);
+  background: var(--paper-grain), var(--paper-hi);
+  border: 1px solid #b9a77c;
+  border-radius: 6px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .35);
+  text-align: left;
+}
+.saki-card .sc-top { display: flex; flex-direction: column; padding: 6px 10px 5px; color: #f6efdb; background: linear-gradient(180deg, #8e2620, #6b1b16); border-radius: 5px 5px 0 0; }
+.saki-card .sc-top b { font-family: var(--f-title); font-weight: 400; font-size: 19px; line-height: 1.1; }
+.saki-card .sc-top small { font-size: 12px; opacity: .85; }
+.saki-card p { margin: 0 10px; }
+.saki-card .sc-text { font-size: 14px; line-height: 1.35; }
+.saki-card .sc-note { font-size: 12px; line-height: 1.3; color: var(--ink-soft); font-style: italic; }
+.saki-card .sc-param { font-family: var(--f-hand); font-size: 18px; color: var(--red-ink); }
+.saki-card.pickable { cursor: pointer; transition: translate .12s, box-shadow .12s; }
+.saki-card.pickable:hover { translate: 0 -2px; }
+.saki-card.pickable.sel { outline: 3px solid var(--seal-red); outline-offset: 1px; box-shadow: 0 6px 12px rgba(0, 0, 0, .45); }
+.saki-card.pickable:focus-visible { outline: 3px solid var(--gold); }
+.saki-card .sc-choose { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 10px 0; font-size: 13px; }
+.saki-card .chip { padding: 4px 9px; font: inherit; color: var(--ink); background: #efe4c3; border: 1px solid #9c8a5e; border-radius: 12px; cursor: pointer; }
+.saki-card .chip[aria-pressed="true"] { color: #fff; background: var(--red); border-color: var(--red-ink); }
+.saki-card .chip small { opacity: .8; }
+
+/* the pick: a sheet over the top of the table, the hand stays in view */
+#hud3d .saki-slot { pointer-events: auto; }
+.saki-pick {
+  position: absolute;
+  left: 50%;
+  top: 9%;
+  z-index: 7;
+  translate: -50% 0;
+  width: min(980px, calc(100vw - 24px));
+  max-height: 64vh;
+  overflow: auto;
+  padding: 12px 16px 14px;
+}
+.saki-pick h2 { margin-bottom: 6px; font-size: 24px; }
+.saki-pick .sp-hint { margin: 0 0 10px; font-size: 14px; color: var(--ink-soft); }
+.sp-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.sp-cards.n2, .sp-cards.n1 { grid-template-columns: repeat(2, minmax(0, 300px)); justify-content: center; }
+.sp-foot { position: sticky; bottom: -14px; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px -16px -14px; padding: 8px 16px 10px; background: var(--paper-grain), var(--paper-sheet); border-top: 1px solid #b9a77c; }
+.sp-foot .paper { padding: 8px 20px; }
+.sp-foot .paper:disabled { opacity: .5; cursor: default; }
+.sp-status { margin: 0; font-family: var(--f-hand); font-size: 19px; color: var(--ink-soft); }
+.sp-status .timer { margin-left: 8px; color: var(--red-ink); }
+.saki-pick.picked { width: min(420px, calc(100vw - 24px)); text-align: center; }
+.saki-pick.picked .saki-card { margin: 0 auto; }
+.saki-pick .sp-wait { margin: 10px 0 2px; font-size: 14px; }
+@media (max-width: 760px), (max-height: 520px) {
+  .saki-pick { top: 4%; max-height: 58vh; padding: 8px 10px; }
+  .sp-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .saki-card .sc-text { font-size: 12px; }
+  .saki-card .sc-note { display: none; }
+  .saki-pick .sp-hint { display: none; }
+  .saki-pick h2 { font-size: 19px; margin-bottom: 4px; padding: 0 0 2px 40px; }
+  .sp-foot { bottom: -8px; margin: 8px -10px -8px; padding: 6px 10px; }
+  .saki-flash { top: 8%; min-width: 0; padding: 6px 12px; }
+  .saki-flash li b { font-size: 15px; }
+  .saki-flash li small, .saki-flash p { display: none; }
+}
+
+/* the cards of the table, on the right edge (the cheats' tray place: the
+   two never play together) */
+#hud3d .saki-tray {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  translate: 0 -50%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 210px;
+  max-height: 70vh;
+  overflow-y: auto;
+  pointer-events: auto;
+}
+#hud3d .saki-tray:empty { display: none; }
+#hud3d.intro .saki-tray, #hud3d.points .saki-tray, #hud3d.cinema .saki-tray { visibility: hidden; }
+.st-row { display: flex; flex-direction: column; color: var(--ink); background: var(--paper-grain), var(--paper); border-left: 4px solid var(--red); border-radius: 2px; box-shadow: 0 3px 5px rgba(0, 0, 0, .45); }
+.st-row.me { border-left-color: var(--gold); background: var(--paper-grain), var(--paper-hi); }
+.st-row.off { opacity: .65; }
+.st-head { display: flex; flex-direction: column; align-items: flex-start; gap: 0; width: 100%; padding: 4px 8px; font: inherit; color: inherit; text-align: left; background: none; border: 0; cursor: pointer; }
+.st-head .who { font-size: 12px; color: var(--ink-soft); }
+.st-head .who small { margin-left: 2px; }
+.st-head b { font-family: var(--f-title); font-weight: 400; font-size: 16px; line-height: 1.1; }
+.st-notes { padding: 0 8px 4px; font-size: 12px; color: var(--ink-soft); }
+.st-notes em { font-style: normal; color: var(--red-ink); font-weight: 700; }
+.st-notes em.off { color: #6d665a; }
+.st-text { margin: 0; padding: 4px 8px 6px; font-size: 12px; line-height: 1.3; border-top: 1px dashed #a8976c; }
+.st-text small { display: block; margin-top: 3px; color: var(--ink-soft); font-style: italic; }
+.st-left { margin: 2px 0 0; font-size: 12px; color: var(--cream); text-shadow: var(--glow-dark); }
+.st-left span { text-decoration: underline dotted; cursor: help; }
+.st-all { align-self: center; padding: 2px 6px; font-size: 12px; color: var(--cream); background: none; border: 0; text-decoration: underline; cursor: pointer; text-shadow: var(--glow-dark); }
+@media (max-width: 760px), (max-height: 520px) {
+  #hud3d .saki-tray { width: 140px; right: 6px; gap: 3px; }
+  .st-head b { font-size: 13px; }
+  .st-notes { font-size: 11px; }
+}
+
+/* the card on the plaques and the paper chit */
+.tag.saki { color: #f6efdb; background: #8e2620; padding: 1px 5px; white-space: nowrap; }
+.tag.saki.off { background: #6d665a; text-decoration: line-through; }
+.tag.saki.wait { background: #5b4a2a; font-style: italic; }
+.saki-line b { font-weight: 700; }
+
+/* face down, Choe's swap, the "+ Ron al anterior" */
+.act.facedown { box-shadow: inset 0 1px 0 #fffaea, inset 0 -3px 0 #2c4a7a, 0 4px 6px rgba(0, 0, 0, .45); }
+#hud3d .actions .hint.facedown { color: #dfe8ff; }
+#hud3d .actions .hint { font-size: 17px; }
+
+/* the four cards turn over */
+.saki-flash {
+  position: absolute;
+  left: 50%;
+  top: 18%;
+  z-index: 6;
+  min-width: 300px;
+  padding: 10px 20px 8px;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  color: var(--ink);
+  background: var(--paper-grain), var(--paper-hi);
+  box-shadow: inset 0 -4px 0 var(--red), 0 8px 16px rgba(0, 0, 0, .55);
+  transform: translateX(-50%);
+  text-align: center;
+}
+.saki-flash.show { visibility: visible; animation: saki-flash 5.2s ease forwards; }
+.saki-flash h3 { margin: 0 0 6px; font-family: var(--f-title); font-weight: 400; font-size: 22px; }
+.saki-flash h3 .jp { font-size: 12px; color: var(--ink-soft); }
+.saki-flash ul { margin: 0; padding: 0; list-style: none; }
+.saki-flash li { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; align-items: baseline; padding: 2px 0; text-align: left; border-bottom: 1px dotted #b9a77c; }
+.saki-flash li span { font-size: 14px; color: var(--ink-soft); }
+.saki-flash li b { font-family: var(--f-title); font-weight: 400; font-size: 18px; text-align: right; }
+.saki-flash li small { grid-column: 2; font-size: 11px; color: var(--ink-soft); text-align: right; }
+.saki-flash li.me b { color: var(--red-ink); }
+.saki-flash p { margin: 6px 0 0; font-size: 12px; color: var(--ink-soft); }
+@keyframes saki-flash {
+  0% { opacity: 0; translate: 0 -12px; }
+  8%, 85% { opacity: 1; translate: 0 0; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .saki-flash.show { animation: none; opacity: 1; } }
+
+/* the result: what the cards did */
+.r-sub.saki-notes { color: #f3c98b; }
+
+/* every card of the deck */
+#saki-ref { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 16px; background: rgba(8, 6, 4, .72); }
+#saki-ref.hidden { display: none; }
+.sr-sheet { position: relative; width: min(1100px, 100%); max-height: 100%; overflow: auto; padding: 16px 20px 18px; }
+.sr-close { position: absolute; top: 10px; right: 12px; padding: 4px 10px; }
+.sr-how { margin: 0 0 12px; font-size: 14px; }
+.sr-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; align-items: start; }
+.sr-cards .saki-card.in-play { outline: 3px solid var(--gold); }
+.sr-out, .sr-credits { margin: 12px 0 0; font-size: 12px; color: var(--ink-soft); }

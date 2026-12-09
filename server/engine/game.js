@@ -59,7 +59,7 @@ const LAST = -1; // call(): the last discard
 export { deadSlot };
 
 // The fields of an action worth keeping in the record (a client may send more).
-const ACT_FIELDS = ['type', 'tile', 't', 'tiles', 'call', 'kind', 'give', 'take', 'target'];
+const ACT_FIELDS = ['type', 'tile', 't', 'tiles', 'call', 'kind', 'give', 'take', 'target', 'card', 'suit', 'option', 'facedown'];
 const cleanAction = (a) => Object.fromEntries(ACT_FIELDS.filter((f) => a[f] !== undefined).map((f) => [f, a[f]]));
 
 export class Game {
