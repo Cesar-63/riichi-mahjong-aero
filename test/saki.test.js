@@ -28,8 +28,11 @@ const ofType = (g, seat, str) => {
 };
 
 // Every answer to a discard is a pass.
+// Nobody takes the discard (an extra turn offered is taken).
 function passAll(g) {
-  while (g.s.phase === 'response') for (const x of g.pendingSeats()) if (g.s.phase === 'response') g.act(x, { type: 'pass' });
+  while (g.s.phase === 'response') {
+    for (const x of g.pendingSeats()) if (g.s.phase === 'response') g.act(x, { type: g.view(x).options.extra ? 'extra' : 'pass' });
+  }
 }
 // The seat throws the tile it drew and nobody takes it.
 function tsumogiri(g, seat) {
@@ -273,6 +276,28 @@ test('Tomoe: discarding the white dragon gives an extra turn (one per turn)', ()
   g.act(0, { type: 'discard', tile: g.s.k.drawn });
   passAll(g);
   assert.equal(g.s.k.turn, 1);
+});
+
+test('the extra turn is optional: offered with the discard, it can be passed on', () => {
+  const hands = ['5z1m4m7m1p4p7p1s4s7s2z3z4z', '258m258p258s1357z', '369m369p369s2466z', '19m19p19s1234z56z8s'];
+  const g = sakiGame(['tomoe', 'seiko', 'arata', 'touka'], hands, '9p8p');
+  g.act(0, { type: 'discard', tile: ofType(g, 0, '5z') });
+  // the one who discarded is asked too, with the card that gives it
+  assert.equal(g.s.phase, 'response');
+  assert.ok(g.pendingSeats().includes(0));
+  assert.deepEqual(g.view(0).options.extra, { by: 'tomoe' });
+  assert.throws(() => g.act(1, { type: 'extra' }));
+  g.act(0, { type: 'pass' });
+  passAll(g);
+  assert.equal(g.s.k.turn, 1, 'the turn goes on');
+  assert.ok(g.s.events.some((e) => e.type === 'saki' && e.kind === 'extra-pass' && e.seat === 0));
+  assert.ok(!g.s.events.some((e) => e.type === 'saki' && e.kind === 'extra'));
+  // left unanswered (out of time), it is taken
+  const h = sakiGame(['tomoe', 'seiko', 'arata', 'touka'], hands, '9p8p');
+  h.act(0, { type: 'discard', tile: ofType(h, 0, '5z') });
+  for (const x of h.pendingSeats()) h.defaultAction(x);
+  assert.equal(h.s.k.turn, 0);
+  assert.equal(h.s.phase, 'turn');
 });
 
 test('Sumire: when nobody takes a discard, a ron on that player\'s previous one', () => {

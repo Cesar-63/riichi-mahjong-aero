@@ -30,6 +30,7 @@ function randomMove(g, seat, rng) {
   if (o.kind === 'response') {
     if (o.ron) return { type: 'ron' };
     if (o.ronPrev !== undefined) return { type: 'ronPrev' };
+    if (o.extra) return { type: rng() < 0.7 ? 'extra' : 'pass' };
     if (o.ponRed && rng() < 0.5) return { type: 'ponRed' };
     if (o.swap && rng() < 0.5) return { type: 'swap', give: o.swap[0] };
     if (o.minkan && rng() < 0.2) return { type: 'minkan' };
@@ -125,13 +126,14 @@ test('the record also plays again fluid wall, blood and back-room games', () => 
   checkReplay(playGame(8, { cheats: true, blood: 'washizu' }));
 });
 
-test('the record plays again a game with Saki cards: the picks and the face-down discards', () => {
-  for (const [seed, cards] of [[9, 'saki'], [10, 'race']]) {
+test('the record plays again a game with Saki cards: the picks, the face-down discards and the extra turns', () => {
+  for (const [seed, cards] of [[12, 'saki'], [10, 'race']]) {
     const game = playGame(seed, { cards });
     checkReplay(game);
     const acts = game.recs.flatMap((r) => r.acts.map((x) => x.a));
     assert.ok(acts.some((a) => a.type === 'pick' && a.card), 'the picks are recorded');
     if (cards === 'saki') assert.ok(acts.some((a) => a.facedown), 'a face-down discard is recorded');
+    if (cards === 'saki') assert.ok(acts.some((a) => a.type === 'extra'), 'an extra turn taken is recorded');
   }
 });
 

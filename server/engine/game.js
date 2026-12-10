@@ -18,7 +18,7 @@ import {
 import { CARD_MODES, SAKI_START } from '../../public/js/shared/saki.js';
 import {
   sakiState, sakiDeal, sakiPick, defaultPick, plays, agariFor, waitsFor, blockedWin,
-  scoreMods, wildFor, ignoresFuriten, turnMods, onDiscard, extraTurn, onRiichi, onCall,
+  scoreMods, wildFor, ignoresFuriten, turnMods, onDiscard, extraTurn, extraOffer, declineExtra, onRiichi, onCall,
   responseMods, priorityCaller, swapWind, sakiPay, kirameDora, nellyRefund, notenPay,
   onEndKyoku, revealedSeats, sakiView, pondView,
 } from './saki.js';
@@ -669,7 +669,8 @@ export class Game {
       if (a.type === 'ponRed' && !o.ponRed) throw new Error('cannot pon');
       if (a.type === 'ronPrev' && o.ronPrev === undefined) throw new Error('cannot ron');
       if (a.type === 'swap' && !(o.swap || []).includes(a.give)) throw new Error('cannot swap');
-      if (!['ron', 'pon', 'chi', 'minkan', 'pass', 'ponRed', 'ronPrev', 'swap'].includes(a.type)) throw new Error('bad action');
+      if (a.type === 'extra' && !o.extra) throw new Error('No tienes un turno extra');
+      if (!['ron', 'pon', 'chi', 'minkan', 'pass', 'ponRed', 'ronPrev', 'swap', 'extra'].includes(a.type)) throw new Error('bad action');
       p.resp[seat] = a;
       if (this.pendingSeats().length === 0) this.resolveWindow();
       return;
@@ -696,7 +697,8 @@ export class Game {
       const tile = o.discard.includes(this.k.drawn) ? this.k.drawn : o.discard[o.discard.length - 1];
       return this.act(seat, { type: 'discard', tile });
     }
-    if (s.phase === 'response') return this.act(seat, { type: 'pass' });
+    // (an extra turn left unanswered is taken, as it always was)
+    if (s.phase === 'response') return this.act(seat, { type: this.k.pending.opts[seat] && this.k.pending.opts[seat].extra ? 'extra' : 'pass' });
     if (s.phase === 'result') return this.act(seat, { type: 'ok' });
     if (s.phase === 'coin') return this.act(seat, { type: 'coin', call: COIN_FACES[Math.floor(this.rng() * 2)] });
   }
@@ -778,6 +780,10 @@ export class Game {
   openWindow(kind, from, tile) {
     const k = this.k;
     const opts = this.responseOptions(from, tile, kind);
+    // Saki cards: an extra turn is optional, the one who earned it says so
+    // while the others decide on the discard (a call cancels it anyway)
+    const extra = this.s.saki && kind === 'discard' ? extraOffer(this, from) : null;
+    if (extra) opts[from] = { extra };
     k.pending = { kind, from, tile, opts, resp: {} };
     this.s.phase = 'response';
     if (this.pendingSeats().length === 0) this.resolveWindow();
@@ -846,6 +852,8 @@ export class Game {
       return this.abortiveDraw('suufon');
     }
     if (k.wall.length === 0) return this.exhaustiveDraw();
+    // (the extra turn: taken unless its owner passed on it)
+    if (this.s.saki && resp[from] && resp[from].type === 'pass') declineExtra(this, from);
     if (this.s.saki && extraTurn(this, from)) return undefined;
     return this.draw((from + 1) % 4);
   }

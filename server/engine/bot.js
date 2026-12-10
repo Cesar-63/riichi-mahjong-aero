@@ -39,6 +39,8 @@ export async function botAction(game, seat, requested = null, level = 'normal', 
     if (o.kind === 'response' && o.ron) return { type: 'ron' };
     if (o.kind === 'response' && o.ronPrev !== undefined) return { type: 'ronPrev' };
     if (o.kind === 'response' && o.ponRed) return { type: 'ponRed' };
+    // (an extra turn is one more draw: always taken)
+    if (o.kind === 'response' && o.extra) return { type: 'extra' };
   }
   // Fluid wall: the bot the wall feeds goes along with it. It keeps what
   // the yakuman needs, throws the rest away, calls nothing and wins only

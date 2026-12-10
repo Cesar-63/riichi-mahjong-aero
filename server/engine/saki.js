@@ -443,6 +443,23 @@ function safeAgainst(g, x, id) {
   return theirs.some((u) => u < 27 && Math.floor(u / 9) === Math.floor(t / 9) && Math.abs((u % 9) - n) === 3);
 }
 
+// The extra turn the seat that just discarded has earned, offered to it
+// with the discard (it is optional): what it will be ({ by, facedown }), or
+// null. With no tile left to draw there is none.
+export function extraOffer(g, from) {
+  const e = g.k.saki.extraNext;
+  if (!e || e.seat !== from || g.k.wall.length === 0) return null;
+  return e.facedown ? { by: e.by, facedown: true } : { by: e.by };
+}
+
+// The seat passed on its extra turn: the turn goes on.
+export function declineExtra(g, from) {
+  const ks = g.k.saki;
+  if (!ks.extraNext || ks.extraNext.seat !== from) return;
+  g.event({ type: 'saki', kind: 'extra-pass', seat: from, by: ks.extraNext.by });
+  ks.extraNext = null;
+}
+
 // Nobody called the last discard: the seat that earned an extra turn draws
 // again (true), else the turn goes on (false).
 export function extraTurn(g, from) {

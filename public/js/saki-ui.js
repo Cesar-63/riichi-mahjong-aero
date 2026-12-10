@@ -288,6 +288,7 @@ export function sakiNews(v, e) {
     case 'kuro': return me(e.seat) ? 'Kuro: descartaste un dora; tus dora valen 0 hasta el final' : `${who(e.seat)} (Kuro) descartó un dora: sus dora valen 0 hasta el final`;
     case 'koromo': return `Koromo: ${me(e.target) ? 'tu tsumogiri' : `el tsumogiri de ${who(e.target)}`} manda 2 fichas al muro muerto`;
     case 'extra': return `${me(e.seat) ? 'Tomas' : `${who(e.seat)} toma`} un turno extra (${cardShort(e.by)})${e.by === 'shiromi' ? ': el descarte va boca abajo' : ''}`;
+    case 'extra-pass': return `${me(e.seat) ? 'Pasas tu' : `${who(e.seat)} pasa su`} turno extra (${cardShort(e.by)})`;
     case 'duel-end': return `Un riichi termina el duelo de ${who(e.seat)} con ${me(e.target) ? 'ti' : who(e.target)}`;
     case 'nelly': return `Nelly: ${me(e.seat) ? 'tu mano vale' : `la mano de ${who(e.seat)} vale`} el doble si gana`;
     case 'aislinn': return `Aislinn: ${me(e.target) ? 'abriste tu mano y apuestas' : `${who(e.target)} abrió su mano y apuesta`} ${e.n.toLocaleString('es')}`;
@@ -372,7 +373,8 @@ export function openReference(v = null) {
       <h2>Cartas Saki <span class="jp">咲札</span></h2>
       <p class="sr-how">Cada jugador tiene cartas de personaje (4 para toda la partida, o 2 nuevas por mano en la Carrera de 2).
         Al empezar cada mano elige una boca abajo; cuando los cuatro eligieron se dan vuelta y cada uno juega la mano con la habilidad de su personaje.
-        Se empieza con 30.000 puntos. Si una habilidad choca con una regla normal, gana la habilidad.</p>
+        Se empieza con 30.000 puntos. Si una habilidad choca con una regla normal, gana la habilidad.
+        Los turnos extra son opcionales: al ganar uno eliges <b>Turno extra</b> o <b>Pasar</b> (si se acaba el tiempo, se toma).</p>
       <div class="sr-cards">${order.map((id) => cardHTML(id, { cls: `${inPlay.includes(id) ? 'in-play' : ''} zoomable`, attrs: `data-saki-zoom="${id}" role="button" tabindex="0"` })).join('')}</div>
       <p class="sr-tip">Toca una carta para verla como está impresa.</p>
       <p class="sr-out">No están en el mazo de este salón: ${LEFT_OUT.map(([...rest]) => `${rest.slice(0, -1).join(', ')} (${rest.at(-1)})`).join('; ')}.</p>

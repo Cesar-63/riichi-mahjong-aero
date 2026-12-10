@@ -158,6 +158,10 @@ export function actionsHTML(v, ui) {
     return `<span class="hint">Choe: ¿qué ficha das a cambio del viento?</span>${o.swap.map((x) => choice({ type: 'swap', give: x }, tile(x))).join('')}${btn('Cancelar', '取消', { ui: 'swapOff' }, 'pass')}`;
   }
   let h = '';
+  // Saki cards: the extra turn just earned (optional: take it or pass)
+  if (o.extra) {
+    h += `<span class="hint extra">${esc(cardShort(o.extra.by))}: ¿tomas un turno extra?${o.extra.facedown ? ' (descartarás boca abajo)' : ''}</span>${btn('Turno extra', '追加', { type: 'extra' }, 'extra')}`;
+  }
   // Saki cards: Sumire's ron on the previous discard, Yuu's pon of a red
   // dragon from a pond, Choe's swap of a wind
   if (o.ronPrev !== undefined) h += `<span class="hint">Ron al descarte anterior</span>${tile(o.ronPrev)}${btn('Ron', 'ロン', { type: 'ronPrev' }, 'win')}`;

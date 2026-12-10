@@ -563,6 +563,12 @@ Aislinn, cobro de Jun, cambio de Choe, fin del duelo…).
   shimocha), el botón **Boca abajo** y luego la ficha. Los demás no la ven,
   nadie puede llamarla ni hacer ron sobre ella y no cuenta para el furiten.
   El turno extra de Shiromi obliga a descartar boca abajo.
+- **Turno extra (opcional):** quien gana un turno extra (Aislinn, Tomoe,
+  Jun, Shiromi) lo decide con su descarte, mientras los demás deciden si lo
+  llaman: **Turno extra** o **Pasar**, como pide el reglamento. Si alguien
+  llama, se pierde igual; si se acaba el tiempo, se toma. Los bots siempre lo
+  toman; el juego automático solo lo toma con el auto descarte (D) puesto, y
+  ni «sin llamadas» (C) ni el paso rápido lo rechazan.
 - **Botones nuevos al responder:** **Ron** al descarte anterior (Sumire),
   **Pon al rojo** sobre un dragón rojo de cualquier río (Yuu), **Cambiar** un
   viento por una ficha tuya (Choe) y el chi de Yukiko a cualquiera, que gana

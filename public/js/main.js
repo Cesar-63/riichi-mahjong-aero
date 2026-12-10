@@ -477,6 +477,12 @@ function autoPlay(v, ui) {
     send(action);
   };
   if (o.kind === 'response') {
+    // (Saki cards: an extra turn is my own decision, like my kan or riichi;
+    // only with automatic discards on is it taken by itself)
+    if (o.extra) {
+      if (ui.autoTsumogiri) act({ type: 'extra' });
+      return;
+    }
     // (Saki cards: Sumire's ron on the previous discard is a win too)
     if (o.ron || o.ronPrev !== undefined) {
       if (ui.autoWin) act({ type: o.ron ? 'ron' : 'ronPrev' });
@@ -1034,7 +1040,8 @@ function tsumogiri() {
   const o = v && v.options;
   if (!o) return;
   if (o.kind === 'turn' && v.drawn !== null) discard(v.drawn);
-  else if (o.kind === 'response' && !o.ron && o.ronPrev === undefined) send({ type: 'pass' });
+  // (the quick pass never turns down a Saki extra turn by accident)
+  else if (o.kind === 'response' && !o.ron && o.ronPrev === undefined && !o.extra) send({ type: 'pass' });
 }
 $('#stage3d').addEventListener('dblclick', (e) => {
   if (!state.ui.dblTsumo || !table3d) return;
