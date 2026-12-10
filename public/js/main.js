@@ -601,6 +601,45 @@ function ensure3d() {
   return table3d;
 }
 
+// ------------------------------------------------------- the menu's parlour
+// The menu's background (#138): the parlour in 3D with the table empty
+// (three3d/lobby3d.js). It loads once the page is up (three.js is the same
+// file the table uses later) and draws only while the menu is on screen;
+// the waiting room keeps its own floor. Until it is drawn, and without
+// WebGL, the wall in style.css stays.
+let lobby3d = null;
+const menuOnScreen = () => {
+  const l = $('#lobby').classList;
+  return !l.contains('hidden') && !l.contains('waiting');
+};
+// where the empty table goes when the menu and the house rules stand side
+// by side: in the gap between them, or under the rules if it is too narrow
+function tableSpot() {
+  const e = $('#entry').getBoundingClientRect();
+  const r = $('#lobby .house-rules').getBoundingClientRect();
+  if (!e.width || !r.width || r.left < e.right) return null;
+  if (r.left - e.right >= 200) return { x: (e.right + r.left) / 2, width: r.left - e.right };
+  return { x: (r.left + r.right) / 2, y: (r.bottom + window.innerHeight) / 2, width: r.width };
+}
+function lobbyBackdrop() {
+  if (!lobby3d) {
+    if (!menuOnScreen()) return;
+    lobby3d = import('./three3d/lobby3d.js')
+      .then((m) => m.createLobby3D($('#lobby3d'), {
+        anchor: tableSpot,
+        // (on a narrow screen the menu covers the table: no need to move)
+        still: reducedMotion() || window.matchMedia('(max-width: 900px)').matches,
+        onReady: () => $('#lobby').classList.add('lit3d'),
+        // the lamp stutters: the menu's papers dip with the room
+        onDip: (d) => $('#lobby').style.setProperty('--dip', d),
+      }))
+      .catch(() => null); // no WebGL: the wall stays
+  }
+  lobby3d.then((b) => b && b.show(menuOnScreen()));
+}
+new MutationObserver(lobbyBackdrop).observe($('#lobby'), { attributes: true, attributeFilter: ['class'] });
+setTimeout(lobbyBackdrop, 300);
+
 const setIfChanged = (el, html) => {
   if (el._h !== html) {
     el._h = html;

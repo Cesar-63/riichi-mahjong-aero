@@ -656,10 +656,26 @@ Pantallas:
   un zócalo de tablas oscuras. Son dibujos SVG con textura (`public/img/`).
   Los campos para escribir (tu nombre, la sala) son papeletas de papel donde
   se escribe a mano.
-- **Lobby** (pared verde oliva): título "Salón Mahjong", la caja **Elige cómo
-  jugar** con los tres modos, tu nombre y la sala, y la hoja **Reglas de la
-  casa** pegada a la pared, con la lámpara colgando entre las dos. **Reglas
-  del salón** abre las reglas completas.
+- **Lobby**: título "Salón Mahjong", la caja **Elige cómo jugar** con los
+  modos, tu nombre y la sala, y la hoja **Reglas de la casa**. **Reglas del
+  salón** abre las reglas completas. Detrás está **el salón en 3D**
+  (`public/js/three3d/lobby3d.js`): la misma mesa de la partida, vacía bajo
+  su lámpara de esmalte verde, en el hueco entre la pizarra y las reglas (o
+  bajo las reglas, si el hueco es muy angosto), con las sillas corridas como
+  las dejaron los últimos jugadores y un cenicero de pie. En la pared del
+  fondo, el aviso de "Prohibido apostar" tapado por pagarés, el calendario
+  del mes con el día de hoy marcado en rojo, un reloj con la hora de verdad
+  y la pizarra de tarifas ("Fiado: nunca"); más atrás, otra mesa cerrada
+  con las sillas patas arriba, el mostrador con la caja registradora, el
+  teléfono y una lámpara de escritorio, un cuadro con 運 (suerte), la
+  puerta con su letrero de "Cerrado" bajo el cartel verde de salida, y una
+  ventana alta con la luz fría de la calle. En la luz de la lámpara flotan
+  humo y polvo; cuando la lámpara parpadea, el menú se oscurece con ella, y
+  el mouse mueve un poco la cámara. El salón aparece en cuanto se dibuja;
+  mientras tanto (y sin WebGL) queda la pared verde oliva de antes, con la
+  lámpara colgando entre la pizarra y las reglas. Se queda quieto con
+  "reducir movimiento" del sistema, en pantallas angostas (donde la pizarra
+  lo tapa) y sin tarjeta gráfica, y deja de dibujarse fuera del menú.
 - **Sala de espera** (la trastienda): vista desde arriba, un piso de
   baldosas baratas rajadas y sucias, con mugre en las juntas, colillas,
   ceniza, algo derramado y una ficha boca abajo tirada en el suelo. La mesa
@@ -1405,7 +1421,7 @@ public/js/blood-ui.js    Duelo de sangre en pantalla: opción, medidor, moneda, 
 public/js/cheats-ui.js   Modo garito en pantalla: opción, bandeja de mañas, acusación, selector de la oruga
 public/js/relay-ui.js    Modo Tōzai en pantalla: relevo en las placas, la papeleta y el aviso al cambiar
 public/js/saki-ui.js     Cartas Saki en pantalla: opción, hoja para elegir, bandeja de cartas, avisos y el mazo
-public/js/three3d/       Mesa 3D (three.js); tuning.js: velocidades, tiempos y luz; climate.js: climas de la racha; hallucinate.js: alucinaciones del duelo de sangre; bloodmachine.js: sus máquinas de sangre; sakicards.js: las cartas Saki sobre el paño; gestures.js: gestos de las mañas del garito; payments.js: pago con palitos (física); sticks.js: palitos del cajón y quién le paga a quién
+public/js/three3d/       Mesa 3D (three.js); lobby3d.js: el salón detrás del menú; tuning.js: velocidades, tiempos y luz; climate.js: climas de la racha; hallucinate.js: alucinaciones del duelo de sangre; bloodmachine.js: sus máquinas de sangre; sakicards.js: las cartas Saki sobre el paño; gestures.js: gestos de las mañas del garito; payments.js: pago con palitos (física); sticks.js: palitos del cajón y quién le paga a quién
 public/repeticion.html   Ver partidas: repetición y espectador en vivo (js/replay.js)
 public/js/report.js      El letrero de reportes: pantallazo, estado del cliente, errores y la hoja
 public/reportes.html     Lectura de los reportes (js/reports-admin.js), con REPORTS_KEY
