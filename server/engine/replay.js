@@ -27,7 +27,7 @@ export function replayHand(rec, { upto = Infinity, until = Infinity, onMove = nu
   let applied = 0;
   for (const act of rec.acts) {
     if (applied >= upto || (act.t !== undefined && act.t > until)) break;
-    if (!['turn', 'response'].includes(game.s.phase)) break;
+    if (!['pick', 'turn', 'response'].includes(game.s.phase)) break;
     const before = onMove ? clone(game.s) : null;
     game.act(act.seat, act.a);
     applied++;

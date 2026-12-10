@@ -6,6 +6,7 @@ import { CHARACTERS, characterId, isCharacter, fillCharacters } from '../public/
 import { BLOOD_MODES, bled } from '../public/js/shared/blood.js';
 import { riichiDrama } from '../public/js/shared/drama.js';
 import { botCheat } from './engine/cheats.js';
+import { CARD_MODES } from '../public/js/shared/saki.js';
 import { handSummary } from './engine/replay.js';
 import { RECORD_TTL, recordKeys, newRecordId } from './records.js';
 import { watchView, SPECTATOR_DELAY } from './spectate.js';
@@ -28,6 +29,8 @@ export const TIMING = {
   // more time for the result sheet when a hand's payment draws a player's
   // blood, for its cinematic (#112, cinema.js BLOOD_SHOTS)
   bloodCinemaMs: Number(env.BLOOD_CINEMA_SECONDS ?? 7) * 1000,
+  // Saki cards: time to pick the hand's card (it needs reading)
+  pickMs: Number(env.PICK_SECONDS ?? 30) * 1000,
   offlineMs: 1500, // decision time for disconnected players
   offlineAfterMs: 10000,
 };
@@ -62,6 +65,12 @@ const bloodId = (id) => (BLOOD_MODES.includes(id) ? id : 'none');
 // wall and tiles (the tricks need a wall).
 export const CHEAT_MODES = ['none', 'garito'];
 const cheatsId = (id) => (CHEAT_MODES.includes(id) ? id : 'none');
+// Saki cards (#137, shared/saki.js), chosen per room like the blood: 'none',
+// 'saki' (four cards for the game) or 'race' (two new ones each hand). Not
+// in Tōzai (whose card would it be, with two to a seat?). They play with
+// the usual wall and tiles, and without the back room's tricks.
+export { CARD_MODES };
+const cardsId = (id) => (CARD_MODES.includes(id) ? id : 'none');
 const ROOM_TTL = 6 * 3600 * 1000;
 const LOCK_MS = 5000;
 
@@ -88,7 +97,7 @@ const keys = (code) => ({
 
 function newRoom(code) {
   // mode: 'classic' (ranked, 4 individual players) or 'teams' (2 vs 2); set by whoever opens the room
-  return { code, version: 0, status: 'lobby', mode: null, timing: 'normal', wall: 'normal', tiles: 'normal', blood: 'none', cheats: 'none', relayEvery: 6, queue: [], seats: null, game: null, clock: null, deadline: null, recordId: null };
+  return { code, version: 0, status: 'lobby', mode: null, timing: 'normal', wall: 'normal', tiles: 'normal', blood: 'none', cheats: 'none', cards: 'none', relayEvery: 6, queue: [], seats: null, game: null, clock: null, deadline: null, recordId: null };
 }
 
 function cleanName(n) {
@@ -135,7 +144,7 @@ async function route(body, store, now, op, code, token, k) {
     return { status: 200, body: await watchView(room, store, token, body, now) };
   }
 
-  if (['join', 'leave', 'act', 'abandon', 'team', 'ready', 'start', 'fill', 'request', 'timing', 'wall', 'tiles', 'blood', 'relay', 'character', 'duelist'].includes(op)) {
+  if (['join', 'leave', 'act', 'abandon', 'team', 'ready', 'start', 'fill', 'request', 'timing', 'wall', 'tiles', 'blood', 'cards', 'relay', 'character', 'duelist'].includes(op)) {
     let error = null;
     const r = await withRoom(store, code, now, (room, seen) => {
       try {
@@ -240,6 +249,7 @@ function recordMeta(room, now) {
       tiles: tilesId(room.tiles),
       blood: bloodId(room.blood),
       cheats: cheatsId(room.cheats),
+      cards: cardsId(room.cards),
       config: s.config,
     },
     // never the tokens
@@ -284,8 +294,10 @@ function apply(room, op, token, body, now, seen) {
       room.tiles = tilesId(body.tiles);
       room.blood = mode === 'tozai' ? 'none' : bloodId(body.blood);
       room.cheats = mode === 'tozai' ? 'none' : cheatsId(body.cheats);
+      room.cards = mode === 'tozai' ? 'none' : cardsId(body.cards);
       room.relayEvery = relayId(body.relay);
-      if (room.cheats === 'garito') {
+      if (room.cards !== 'none') room.cheats = 'none';
+      if (room.cheats === 'garito' || room.cards !== 'none') {
         room.wall = 'normal';
         room.tiles = 'normal';
       }
@@ -304,6 +316,11 @@ function apply(room, op, token, body, now, seen) {
       room.tiles = tilesId(body.tiles);
       // (Tōzai plays without the blood duel: whose blood, with two to a seat?)
       room.blood = mode === 'tozai' ? 'none' : bloodId(body.blood);
+      room.cards = mode === 'tozai' ? 'none' : cardsId(body.cards);
+      if (room.cards !== 'none') {
+        room.wall = 'normal';
+        room.tiles = 'normal';
+      }
       room.relayEvery = relayId(body.relay);
     } else if (room.mode !== mode) {
       throw new Error(`La sala "${room.code}" es de modo ${MODE_NAME[room.mode]}: elige ese modo o usa otra sala`);
@@ -409,6 +426,7 @@ function apply(room, op, token, body, now, seen) {
     if (room.status !== 'lobby') return false;
     if (!room.queue.length || room.queue[0].token !== token) throw new Error('Solo el anfitrión puede cambiar el muro');
     if (!WALLS.includes(body.wall)) throw new Error('Muro desconocido');
+    if (cardsId(room.cards) !== 'none' && body.wall !== 'normal') throw new Error('Con las cartas Saki se juega con el muro normal');
     if (wallId(room.wall) === body.wall) return false;
     room.wall = body.wall;
     for (const q of room.queue) if ('ready' in q) q.ready = false;
@@ -419,6 +437,7 @@ function apply(room, op, token, body, now, seen) {
     if (room.status !== 'lobby') return false;
     if (!room.queue.length || room.queue[0].token !== token) throw new Error('Solo el anfitrión puede cambiar las fichas');
     if (!TILE_SETS.includes(body.tiles)) throw new Error('Fichas desconocidas');
+    if (cardsId(room.cards) !== 'none' && body.tiles !== 'normal') throw new Error('Con las cartas Saki se juega con las fichas normales');
     if (tilesId(room.tiles) === body.tiles) return false;
     room.tiles = body.tiles;
     for (const q of room.queue) if ('ready' in q) q.ready = false;
@@ -432,6 +451,22 @@ function apply(room, op, token, body, now, seen) {
     if (room.mode === 'tozai' && body.blood !== 'none') throw new Error('El modo Tōzai se juega sin sangre');
     if (bloodId(room.blood) === body.blood) return false;
     room.blood = body.blood;
+    for (const q of room.queue) if ('ready' in q) q.ready = false;
+    return true;
+  }
+  if (op === 'cards') {
+    // The host picks the Saki cards before the game starts, as with the
+    // blood; they bring the usual wall and tiles back.
+    if (room.status !== 'lobby') return false;
+    if (!room.queue.length || room.queue[0].token !== token) throw new Error('Solo el anfitrión puede cambiar las cartas');
+    if (!CARD_MODES.includes(body.cards)) throw new Error('Modo de cartas desconocido');
+    if (room.mode === 'tozai' && body.cards !== 'none') throw new Error('El modo Tōzai se juega sin cartas');
+    if (cardsId(room.cards) === body.cards) return false;
+    room.cards = body.cards;
+    if (body.cards !== 'none') {
+      room.wall = 'normal';
+      room.tiles = 'normal';
+    }
     for (const q of room.queue) if ('ready' in q) q.ready = false;
     return true;
   }
@@ -535,7 +570,7 @@ function apply(room, op, token, body, now, seen) {
   g.time = now;
   const dec = room.clock.decisions[seat];
   const clk = clockOf(room);
-  if (clk && dec && !dec.auto && g.s.phase !== 'result') {
+  if (clk && dec && !dec.auto && g.s.phase !== 'result' && g.s.phase !== 'pick') {
     const over = now - dec.start - clk.turnMs - TIMING.graceMs;
     if (over > 0) room.clock.bank[seat] = Math.max(0, room.clock.bank[seat] - over);
   }
@@ -589,6 +624,7 @@ function startGame(room, now, seen) {
     blood: blood === 'none' ? null : blood,
     duelists,
     cheats: isBotRoom(room.code) && cheatsId(room.cheats) === 'garito',
+    cards: room.mode === 'tozai' || cardsId(room.cards) === 'none' ? null : cardsId(room.cards),
   }).s;
   room.clock = { bank: [0, 0, 0, 0], decisions: {}, kyokuKey: null };
   // Tōzai: the discards each seat made since its last relief (counts), the
@@ -779,6 +815,8 @@ function schedule(room, now, seen) {
     let deadline;
     let auto = false;
     if (g.s.phase === 'result') deadline = t0 + (offline ? TIMING.offlineMs : TIMING.resultMs);
+    // Saki cards: the pick has its own time (none without a clock)
+    else if (g.s.phase === 'pick') deadline = offline ? t0 + TIMING.offlineMs : clockOf(room) ? t0 + TIMING.pickMs : null;
     else if (g.isForced(seat)) {
       deadline = t0 + TIMING.autoMs;
       auto = true;
@@ -814,7 +852,7 @@ export async function processTimeouts(room, now, seen) {
       else if (trick) g.act(seat, trick);
       else g.act(seat, await botAction(g, seat, requestFor(room, seat), room.seats[seat].level, noRiichiFor(room, seat)));
     } else {
-      if (!d.auto && g.s.phase !== 'result') room.clock.bank[seat] = 0;
+      if (!d.auto && g.s.phase !== 'result' && g.s.phase !== 'pick') room.clock.bank[seat] = 0;
       g.defaultAction(seat);
     }
     afterChange(room, g, now);
@@ -846,6 +884,7 @@ function viewFor(room, token, seen, now) {
       wall: wallId(room.wall),
       tiles: tilesId(room.tiles),
       blood: bloodId(room.blood),
+      cards: cardsId(room.cards),
       relayEvery: relayId(room.relayEvery),
       size: roomSize(room.mode),
       inQueue: room.queue.some((q) => q.token === token),
@@ -925,10 +964,11 @@ function viewFor(room, token, seen, now) {
   view.tiles = tilesId(room.tiles);
   view.bloodMode = bloodId(room.blood);
   view.cheatsMode = cheatsId(room.cheats);
+  view.cardsMode = cardsId(room.cards);
   view.clock = dec
     ? {
       // The grace period is hidden from the displayed countdown; no limit: null
-      deadline: dec.deadline === null ? null : dec.auto || room.game.phase === 'result' ? dec.deadline : dec.deadline - TIMING.graceMs,
+      deadline: dec.deadline === null ? null : dec.auto || room.game.phase === 'result' || room.game.phase === 'pick' ? dec.deadline : dec.deadline - TIMING.graceMs,
       start: dec.start,
       turnMs: clk ? clk.turnMs : null,
       bank: room.clock.bank[seat],

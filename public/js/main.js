@@ -12,6 +12,10 @@ import {
 import { CHEAT_OPTIONS, cheatButtons, trayHTML, orugaHTML, cheatNews } from './cheats-ui.js';
 import { initReports, noteView } from './report.js';
 import {
+  CARD_OPTIONS, cardsButtons, cardsLabel, pickHTML, pickClick, sakiTrayHTML, sakiViewHTML, trayClick, sakiTag, roundSakiHTML,
+  sakiNews, showSakiFlash, openReference,
+} from './saki-ui.js';
+import {
   RELAY_OPTIONS, PAIR_NAME, SIDE_JP, relayButtons, relayTag, relayInfoHTML, benchNoteHTML, showRelayFlash,
 } from './relay-ui.js';
 
@@ -80,6 +84,8 @@ const state = {
   wall: WALLS[store.get('mj.wall')] ? store.get('mj.wall') : 'normal',
   tiles: TILE_SETS[store.get('mj.tiles')] ? store.get('mj.tiles') : 'normal',
   blood: BLOOD_OPTIONS[store.get('mj.blood')] ? store.get('mj.blood') : 'none',
+  // Saki cards (saki-ui.js): not in Tōzai
+  cards: CARD_OPTIONS[store.get('mj.cards')] ? store.get('mj.cards') : 'none',
   // modo garito (cheats-ui.js): only for practice games
   cheats: CHEAT_OPTIONS[store.get('mj.cheats')] ? store.get('mj.cheats') : 'none',
   // who I sit at the table as (shared/characters.js)
@@ -180,9 +186,14 @@ function showRoomTiming(data, host) {
   setIfChanged($('#w-blood'), host
     ? `<span>Sangre:</span>${bloodButtons(bl)}`
     : `<span>Sangre: <b>${bloodLabel(bl)}</b></span>`);
-  // Tōzai plays without blood, and its host picks the relief
+  const cd = CARD_OPTIONS[data.cards] ? data.cards : 'none';
+  setIfChanged($('#w-cards'), host
+    ? `<span>Cartas:</span>${cardsButtons(cd)}`
+    : `<span>Cartas: <b>${cardsLabel(cd)}</b></span>`);
+  // Tōzai plays without blood or cards, and its host picks the relief
   const tozai = data.mode === 'tozai';
   $('#w-blood').classList.toggle('hidden', tozai);
+  $('#w-cards').classList.toggle('hidden', tozai);
   $('#w-relay').classList.toggle('hidden', !tozai);
   const every = data.relayEvery || 6;
   setIfChanged($('#w-relay'), host
@@ -200,6 +211,7 @@ function resetGameUi() {
   // automatic play is per hand (sorting is a preference and stays); the
   // event ids start again, so the calls already made are caught up with
   Object.assign(state.ui, { autoWin: false, noCalls: false, autoTsumogiri: false, autoHand: null, lastEvent: null, relayN: null });
+  Object.assign(state.ui, { sakiSel: null, sakiOpen: null, facedownMode: false, swapSelect: false });
   showAutoButtons();
   clearCallouts($('#hud3d'));
 }
@@ -379,7 +391,18 @@ function showGame(v) {
   const optKey = v.options ? `${v.phase}:${v.events.length ? v.events[v.events.length - 1].id : 0}:${v.options.kind}` : '';
   if (optKey !== ui.optKey) {
     ui.optKey = optKey;
-    ui.riichiMode = ui.kanSelect = ui.chiSelect = ui.ponSelect = false;
+    ui.riichiMode = ui.kanSelect = ui.chiSelect = ui.ponSelect = ui.facedownMode = ui.swapSelect = false;
+  }
+  // the deal's end (server clock): the teammate's hand and the Saki pick
+  // sheet wait for it
+  if (v.intro) {
+    ui.introUntil = Date.now() + v.intro.left;
+    clearTimeout(ui.introTimer);
+    ui.introTimer = setTimeout(() => {
+      if (!state.view) return;
+      if (state.view.phase === 'pick') showGame(state.view);
+      else renderPartner(state.view, state.ui);
+    }, v.intro.left + 50);
   }
   renderHud(v, ui);
   ensure3d().then((t) => {
@@ -391,24 +414,23 @@ function showGame(v) {
   // entering a game (a reload, joining or coming back to a room) catches up
   // with its recent events without shouting the calls made before
   if (ui.lastEvent === null) ui.lastEvent = Math.max(0, ...v.events.map((e) => e.id));
-  // modo garito: my tricks and every accusation, told as they happen
-  if (v.cheats) {
+  // modo garito: my tricks and every accusation, told as they happen;
+  // Saki cards: each ability as it fires
+  if (v.cheats || v.saki) {
+    const news = [];
     for (const e of v.events) {
       if (e.id <= ui.lastEvent) continue;
-      const news = cheatNews(v, e);
-      if (news) toast(news);
+      const n = v.cheats ? cheatNews(v, e) : sakiNews(v, e);
+      if (n) news.push(n);
     }
+    if (news.length) toast(news.join(' · '));
   }
+  showSakiFlash($('#hud3d'), v, ui);
+  $('#m-saki').classList.toggle('hidden', !v.saki);
   showCallouts($('#hud3d'), v, ui);
   showRelayFlash($('#hud3d'), v, ui);
   showCoinTosses(v, ui);
   applyBloodScreen(v, ui, { effects: ui.bloodFx });
-  // the teammate's hand waits for the deal to end (server clock and animation)
-  if (v.intro) {
-    ui.introUntil = Date.now() + v.intro.left;
-    clearTimeout(ui.introTimer);
-    ui.introTimer = setTimeout(() => state.view && renderPartner(state.view, state.ui), v.intro.left + 50);
-  }
   renderPartner(v, ui);
   // A win first plays its reveal before the score screen opens, and an
   // exhaustive draw first lays the hands down (tenpai face up, noten face
@@ -449,14 +471,21 @@ function showGame(v) {
 function autoPlay(v, ui) {
   const o = v.options;
   // the coin is always the player's own call
-  if (!o || o.kind === 'coin' || state.busy || ui.autoKey === ui.optKey) return;
+  if (!o || o.kind === 'coin' || o.kind === 'pick' || state.busy || ui.autoKey === ui.optKey) return;
   const act = (action) => {
     ui.autoKey = ui.optKey;
     send(action);
   };
   if (o.kind === 'response') {
-    if (o.ron) {
-      if (ui.autoWin) act({ type: 'ron' });
+    // (Saki cards: an extra turn is my own decision, like my kan or riichi;
+    // only with automatic discards on is it taken by itself)
+    if (o.extra) {
+      if (ui.autoTsumogiri) act({ type: 'extra' });
+      return;
+    }
+    // (Saki cards: Sumire's ron on the previous discard is a win too)
+    if (o.ron || o.ronPrev !== undefined) {
+      if (ui.autoWin) act({ type: o.ron ? 'ron' : 'ronPrev' });
     } else if (ui.noCalls) act({ type: 'pass' });
     return;
   }
@@ -521,6 +550,11 @@ function ensure3d() {
       const t = m.createTable3D($('#stage3d'), {
         // a click on one of my 3D hand tiles
         onPick: (id) => discard(id),
+        // a click on a Saki card lying on the felt: it opens beside the tray
+        onSakiCard: (abs) => {
+          state.ui.sakiOpen = state.ui.sakiOpen === abs ? null : abs;
+          if (state.view) showGame(state.view);
+        },
       });
       t.setCallouts([...document.querySelectorAll('#hud3d .callout')]);
       t.setOneClick(state.ui.oneClick);
@@ -540,6 +574,8 @@ function ensure3d() {
         state.ui.introActive = active;
         if (!active) catMayVisit(t);
         if (state.view) renderPartner(state.view, state.ui);
+        // (the Saki pick sheet waits for the deal to end)
+        if (!active && state.view && state.view.phase === 'pick') showGame(state.view);
       });
       // the top band folds away while the camera shows the whole table
       t.onView((name) => {
@@ -668,6 +704,7 @@ function portraitsHTML(v) {
       streakTag(p),
       fluidTag(v, abs),
       bloodTag(v, abs),
+      sakiTag(v, abs),
       v.partner && v.partner.seat === abs ? '<i class="tag mate">compañero</i>' : '',
       // Tōzai: my side, and who comes in at each seat
       v.relay && p.team === v.players[v.seat].team ? '<i class="tag mate" title="Tu bando">bando</i>' : '',
@@ -691,7 +728,7 @@ function roundInfoHTML(v) {
     <span>Depósitos ${v.kyoutaku} · Quedan ${v.wallLeft}</span>
     <span>Tú: <b class="${v.seat === v.dealer ? 'oya' : ''}">${WIND_ES[me.wind]}</b> · ${me.score}${streakTag(me) ? ` ${streakTag(me)}` : ''}</span>${v.wallMode === 'yakuman' ? `
     <span>Muro fluido${fluidTag(v, v.seat) ? ` ${fluidTag(v, v.seat)}` : ''}</span>` : ''}${v.tiles === 'washizu' ? `
-    <span>Washizu · se ven tus fichas de vidrio</span>` : ''}${roundBloodHTML(v)}${relayInfoHTML(v)}`;
+    <span>Washizu · se ven tus fichas de vidrio</span>` : ''}${roundBloodHTML(v)}${relayInfoHTML(v)}${roundSakiHTML(v)}`;
 }
 
 // The table's scores as seen from my seat: me at the bottom, the others in
@@ -742,6 +779,10 @@ function renderHud(v, ui) {
   if (ui.accusing && !['turn', 'response'].includes(v.phase)) ui.accusing = false;
   setIfChanged(hud.querySelector('.tricks'), trayHTML(v, ui));
   setIfChanged(hud.querySelector('.oruga-slot'), orugaHTML(v, ui));
+  // Saki cards: the pick sheet, then the cards of the table
+  setIfChanged(hud.querySelector('.saki-slot'), pickHTML(v, ui));
+  setIfChanged(hud.querySelector('.saki-tray'), sakiTrayHTML(v, ui));
+  setIfChanged(hud.querySelector('.saki-view-slot'), sakiViewHTML(v, ui));
   setIfChanged(hud.querySelector('.furiten-slot'), v.furiten ? '<span class="furiten">Furiten <i class="jp">振聴</i></span>' : '');
   const asks = [];
   if (v.relay) {
@@ -774,11 +815,11 @@ function hideModal() {
 // A discard shows at once: the predicted table (the tile out of the hand and
 // in the pond) is drawn right away and the server's answer replaces it; if
 // the server refuses, its answer puts the tile back.
-function predictDiscard(v, tile, riichi) {
+function predictDiscard(v, tile, riichi, facedown) {
   const p = structuredClone(v);
   const me = p.players[p.seat];
   p.hand = sortTiles([...p.hand, ...(p.drawn !== null ? [p.drawn] : [])].filter((t) => t !== tile));
-  me.discards = [...me.discards, { tile, tsumogiri: p.drawn === tile, riichi, called: false }];
+  me.discards = [...me.discards, { tile, tsumogiri: p.drawn === tile, riichi, called: false, ...(facedown ? { facedown: true } : {}) }];
   me.handCount = p.hand.length;
   me.hasDrawn = false;
   p.drawn = null;
@@ -791,12 +832,14 @@ function discard(tile) {
   const riichi = !!state.ui.riichiMode;
   const o = v && v.options;
   if (state.busy || !o || o.kind !== 'turn' || !(riichi ? o.riichi : o.discard).includes(tile)) return;
+  // Saki cards: a face-down discard, chosen or forced
+  const facedown = !riichi && !!((state.ui.facedownMode && o.facedown) || o.facedownOnly);
   state.pending = { version: state.version };
   // the prediction becomes the view on screen (the 3D table only draws the
   // current view), until the server's answer replaces it
-  state.view = predictDiscard(v, tile, riichi);
+  state.view = predictDiscard(v, tile, riichi, facedown);
   showGame(state.view);
-  send(riichi ? { type: 'riichi', tile } : { type: 'discard', tile }).catch(() => {
+  send(riichi ? { type: 'riichi', tile } : facedown ? { type: 'discard', tile, facedown: true } : { type: 'discard', tile }).catch(() => {
     toast('Sin conexión, la ficha vuelve a tu mano');
   }).finally(() => {
     // no usable answer (network error): back to the last real table
@@ -854,7 +897,7 @@ function tick() {
   const now = Math.max(Date.now() + state.clockOffset, c.start);
   const left = Math.max(0, c.deadline - now);
   let text;
-  if (v.phase === 'result') text = `${Math.ceil(left / 1000)}s`;
+  if (v.phase === 'result' || v.phase === 'pick') text = `${Math.ceil(left / 1000)}s`;
   else {
     const base = c.start + c.turnMs - now;
     text = base > 0 ? `${Math.ceil(base / 1000)} + ${Math.ceil(c.bank / 1000)}` : `${Math.ceil(left / 1000)}`;
@@ -885,7 +928,7 @@ document.addEventListener('click', (e) => {
   if (b) {
     const a = JSON.parse(b.dataset.action);
     if (a.ui) {
-      const map = { riichiOn: ['riichiMode', true], riichiOff: ['riichiMode', false], kanOn: ['kanSelect', true], kanOff: ['kanSelect', false], chiOn: ['chiSelect', true], chiOff: ['chiSelect', false], ponOn: ['ponSelect', true], ponOff: ['ponSelect', false] };
+      const map = { riichiOn: ['riichiMode', true], riichiOff: ['riichiMode', false], kanOn: ['kanSelect', true], kanOff: ['kanSelect', false], chiOn: ['chiSelect', true], chiOff: ['chiSelect', false], ponOn: ['ponSelect', true], ponOff: ['ponSelect', false], facedownOn: ['facedownMode', true], facedownOff: ['facedownMode', false], swapOn: ['swapSelect', true], swapOff: ['swapSelect', false] };
       const [key, val] = map[a.ui];
       ui[key] = val;
       showGame(v);
@@ -893,6 +936,8 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (v && trickClick(e, v, ui)) return;
+  if (v && pickClick(e, v, ui, () => showGame(state.view), send)) return;
+  if (v && trayClick(e, v, ui, () => showGame(state.view))) return;
   const u = e.target.closest('[data-ui="lobby"]');
   if (u) {
     if (backToTown()) return;
@@ -977,7 +1022,7 @@ $('#join').addEventListener('click', async () => {
   store.set('mj.room', room);
   if (!practice) $('#room').value = room;
   state.lastHb = 0;
-  await api('join', { name, mode, levels: botLevels(), timing: state.timing, wall: state.wall, tiles: state.tiles, blood: state.blood, cheats: practice ? state.cheats : 'none', relay: state.relay, character: state.character });
+  await api('join', { name, mode, levels: botLevels(), timing: state.timing, wall: state.wall, tiles: state.tiles, blood: state.blood, cheats: practice ? state.cheats : 'none', cards: mode === 'tozai' ? 'none' : state.cards, relay: state.relay, character: state.character });
   pollLoop();
 });
 
@@ -1034,7 +1079,8 @@ function tsumogiri() {
   const o = v && v.options;
   if (!o) return;
   if (o.kind === 'turn' && v.drawn !== null) discard(v.drawn);
-  else if (o.kind === 'response' && !o.ron) send({ type: 'pass' });
+  // (the quick pass never turns down a Saki extra turn by accident)
+  else if (o.kind === 'response' && !o.ron && o.ronPrev === undefined && !o.extra) send({ type: 'pass' });
 }
 $('#stage3d').addEventListener('dblclick', (e) => {
   if (!state.ui.dblTsumo || !table3d) return;
@@ -1156,6 +1202,15 @@ $('#rules-link').addEventListener('click', (e) => {
 $('#m-rules').addEventListener('click', () => {
   setMenu(false);
   $('#rules-dialog').showModal();
+});
+// Saki cards: every card of the deck (from the game's menu or the lobby)
+$('#m-saki').addEventListener('click', () => {
+  setMenu(false);
+  openReference(state.view);
+});
+$('#cards-ref').addEventListener('click', (e) => {
+  e.preventDefault();
+  openReference(null);
 });
 
 const canFullscreen = !!document.documentElement.requestFullscreen;
@@ -1301,6 +1356,23 @@ $('#w-blood').addEventListener('click', (e) => {
   if (b && b.getAttribute('aria-pressed') !== 'true') api('blood', { blood: b.dataset.blood });
 });
 showBlood();
+
+// Saki cards: sent like the blood; in the waiting room the host changes them.
+function showCards() {
+  setIfChanged($('#cards-opts'), cardsButtons(state.cards));
+}
+$('#cards-opts').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cards]');
+  if (!b) return;
+  state.cards = b.dataset.cards;
+  store.set('mj.cards', state.cards);
+  showCards();
+});
+$('#w-cards').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cards]');
+  if (b && b.getAttribute('aria-pressed') !== 'true') api('cards', { cards: b.dataset.cards });
+});
+showCards();
 
 // Modo garito: only for a practice game (sent when it starts).
 function showCheats() {

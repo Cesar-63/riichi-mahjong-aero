@@ -12,15 +12,21 @@ const GREEN = new Set([19, 20, 21, 23, 25, 32]);
 //   melds: [{ type: 'chi'|'pon'|'minkan'|'kakan'|'ankan', tiles: ids }],
 //   winTile, tsumo, seatWind (27..30), roundWind (27..30),
 //   riichi (0 none, 1 riichi, 2 double), ippatsu, haitei, houtei,
-//   rinshan, chankan, tenhou, chiihou, dora: indicator ids, ura: indicator ids
+//   rinshan, chankan, tenhou, chiihou, dora: indicator ids, ura: indicator ids,
+//   saki: what a Saki card changes (optional, engine/saki.js scoreMods):
+//     { west, honorSeq, noYaku, tanyao2, pinfu2, peikou, oneToTwo, tsumoFu40,
+//       doraMult, noDora, doraBoth, bonus: [[key, han]], minus }
 // }
 // Returns null when the hand has no yaku, else the highest scoring reading.
 export function evaluate(ctx) {
-  const closedC = counts34(ctx.closed);
+  const sk = ctx.saki || {};
+  // Miyanaga Saki: every wind may stand for West
+  const mt = sk.west ? (t) => (t >= 27 && t <= 30 ? 29 : t) : (t) => t;
+  const closedC = mapCounts(counts34(ctx.closed), sk.west);
   const allIds = [...ctx.closed, ...ctx.melds.flatMap((m) => m.tiles)];
-  const allC = counts34(allIds);
+  const allC = mapCounts(counts34(allIds), sk.west);
   const menzen = ctx.melds.every((m) => m.type === 'ankan');
-  const w = tileType(ctx.winTile);
+  const w = mt(tileType(ctx.winTile));
   const readings = [];
 
   const flagYakuman = [];
@@ -36,13 +42,13 @@ export function evaluate(ctx) {
   }
 
   const meldGroups = ctx.melds.map((m) => {
-    const t = Math.min(...m.tiles.map(tileType));
+    const t = mt(Math.min(...m.tiles.map(tileType)));
     if (m.type === 'chi') return { k: 's', t, open: true };
     if (m.type === 'pon') return { k: 'k', t, open: true };
     return { k: 'q', t, open: m.type !== 'ankan' };
   });
 
-  for (const dec of decompose(closedC.slice())) {
+  for (const dec of decompose(closedC.slice(), !!sk.honorSeq)) {
     const seen = new Set();
     const placements = [];
     if (dec.pair === w) placements.push({ idx: -1, wait: 'tanki' });
@@ -52,6 +58,10 @@ export function evaluate(ctx) {
       if (s.k === 'k' && s.t === w) {
         seen.add(key);
         placements.push({ idx, wait: 'shanpon' });
+      } else if (s.k === 'h' && s.ts.includes(w)) {
+        // an honor run (Senoo Kaori) waits like a closed wait
+        seen.add(key);
+        placements.push({ idx, wait: 'kanchan' });
       } else if (s.k === 's' && w >= s.t && w <= s.t + 2) {
         seen.add(key);
         let wait = 'ryanmen';
@@ -79,6 +89,14 @@ export function evaluate(ctx) {
     if (!best || res.base > best.base || (res.base === best.base && res.han > best.han)) best = res;
   }
   return best;
+}
+
+// Counts with every wind moved to West (Miyanaga Saki), or as they are.
+function mapCounts(c, west) {
+  if (!west) return c;
+  c[29] += c[27] + c[28] + c[30];
+  c[27] = c[28] = c[30] = 0;
+  return c;
 }
 
 function chiitoiReading(ctx, allC, flagYakuman) {
@@ -121,9 +139,11 @@ function pushFlush(yaku, allC, menzen) {
 
 const groupHasYaochuu = (g) =>
   g.k === 's' ? g.t % 9 === 0 || g.t % 9 === 6 : isYaochuu(g.t);
+// (an honor run, 'h', is neither a sequence nor a triplet: it gives no fu
+// and no yaku of its own)
 
 function standardReading(ctx, groups, pair, wait, menzen, allC, closedC, flagYakuman) {
-  const trip = groups.filter((g) => g.k !== 's');
+  const trip = groups.filter((g) => g.k === 'k' || g.k === 'q');
   const seqs = groups.filter((g) => g.k === 's');
   const kans = groups.filter((g) => g.k === 'q');
   const concealedTrips = trip.filter((g) => !g.open).length;
@@ -230,7 +250,33 @@ function isChuuren(c) {
   return true;
 }
 
+// The han a Saki card changes in a reading's own yaku (engine/saki.js).
+function sakiYaku(ctx, yaku) {
+  const sk = ctx.saki;
+  if (!sk) return yaku;
+  const menzen = ctx.melds.every((m) => m.type === 'ankan');
+  let out = yaku.map(([k, h]) => {
+    if (sk.tanyao2 && k === 'tanyao' && menzen) return [k, 2];
+    if (sk.pinfu2 && k === 'pinfu') return [k, 2];
+    if (sk.peikou && k === 'iipeikou') return [k, 2];
+    if (sk.peikou && k === 'ryanpeikou') return [k, 4];
+    return [k, h];
+  });
+  // Ikeda Kana in last place: every 1-han yaku is worth 2
+  if (sk.oneToTwo) out = out.map(([k, h]) => [k, h === 1 ? 2 : h]);
+  return out;
+}
+
+// The type a dora indicator also points at for Kosegawa Shiromi: the one
+// before it, in the same cycle as doraFromIndicator.
+function doraBehind(t) {
+  if (t < 27) return t - (t % 9) + ((t % 9) + 8) % 9;
+  if (t <= 30) return 27 + ((t - 27) + 3) % 4;
+  return 31 + ((t - 31) + 2) % 3;
+}
+
 function finalize(ctx, reading, allIds) {
+  const sk = ctx.saki || {};
   if (reading.yakuman) {
     const n = reading.yakuman.length;
     return {
@@ -242,25 +288,51 @@ function finalize(ctx, reading, allIds) {
       base: 8000 * n,
     };
   }
-  if (reading.yaku.length === 0) return null;
-  const yaku = reading.yaku.slice();
+  // Senoo Kaori may win with no yaku at all
+  if (reading.yaku.length === 0 && !sk.noYaku) return null;
+  const yaku = sakiYaku(ctx, reading.yaku);
+  if (yaku.length === 0) yaku.push(['sakiNoYaku', 0]);
   let han = yaku.reduce((a, [, h]) => a + h, 0);
   const countDora = (inds) => {
     let n = 0;
     for (const ind of inds) {
-      const d = doraFromIndicator(tileType(ind));
-      for (const id of allIds) if (tileType(id) === d) n++;
+      const t = tileType(ind);
+      const ds = sk.doraBoth ? [doraFromIndicator(t), doraBehind(t)] : [doraFromIndicator(t)];
+      for (const d of ds) for (const id of allIds) if (tileType(id) === d) n++;
     }
     return n;
   };
-  const dora = countDora(ctx.dora || []);
-  const aka = allIds.filter(isAka).length;
-  const ura = ctx.riichi ? countDora(ctx.ura || []) : 0;
+  // Hao Huiyu ignores the dora; Matsumi Kuro's are worth 2 han each (or 0)
+  const mult = sk.noDora ? 0 : sk.doraMult ?? 1;
+  const dora = countDora(ctx.dora || []) * mult;
+  const aka = allIds.filter(isAka).length * mult;
+  const ura = ctx.riichi ? countDora(ctx.ura || []) * mult : 0;
   if (dora) yaku.push(['dora', dora]);
   if (aka) yaku.push(['aka', aka]);
-  if (ctx.riichi) yaku.push(['ura', ura]);
+  if (ctx.riichi && !sk.noDora) yaku.push(['ura', ura]);
   han += dora + aka + ura;
-  return { yaku, yakumanKeys: [], yakuman: 0, han, fu: reading.fu, base: basePoints(han, reading.fu) };
+  // the extra han of a card (like dora: only once there is a yaku)
+  for (const [k, h] of sk.bonus || []) {
+    yaku.push([k, h]);
+    han += h;
+  }
+  // a rival's Iwato Kasumi takes one han away (never below one)
+  if (sk.minus) {
+    const cut = Math.min(sk.minus, Math.max(0, han - 1));
+    if (cut) {
+      yaku.push(['sakiKasumiMinus', -cut]);
+      han -= cut;
+    }
+  }
+  if (han === 0) {
+    // Kaori: a hand of exactly 0 han counts as 1
+    const i = yaku.findIndex(([k]) => k === 'sakiNoYaku');
+    if (i >= 0) yaku[i] = ['sakiNoYaku', 1];
+    han = 1;
+  }
+  // Sawamura Tomoki: a self draw is worth 40 fu
+  const fu = sk.tsumoFu40 && ctx.tsumo ? Math.max(40, reading.fu) : reading.fu;
+  return { yaku, yakumanKeys: [], yakuman: 0, han, fu, base: basePoints(han, fu) };
 }
 
 export function basePoints(han, fu) {

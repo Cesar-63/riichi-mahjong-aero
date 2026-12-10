@@ -35,7 +35,9 @@ export function describeStep(prev, next) {
     // calls on them: new melds, and a pon that became a kan
     next.players.forEach((p, abs) => {
       for (const d of p.discards.slice(before.players[abs].discards.length)) {
-        out.push({ kind: d.riichi ? 'riichi' : 'discard', text: `${name(abs)} ${d.riichi ? 'declara riichi y descarta' : 'descarta'} ${tileLabel(d.tile)}${d.tsumogiri ? ' (la que robó)' : ''}` });
+        // (Saki cards: a face-down discard, which the others do not see)
+        const what = d.facedown ? (d.tile === null ? 'una ficha boca abajo' : `${tileLabel(d.tile)} boca abajo`) : tileLabel(d.tile);
+        out.push({ kind: d.riichi ? 'riichi' : 'discard', text: `${name(abs)} ${d.riichi ? 'declara riichi y descarta' : 'descarta'} ${what}${d.tsumogiri ? ' (la que robó)' : ''}` });
       }
     });
     next.players.forEach((p, abs) => {

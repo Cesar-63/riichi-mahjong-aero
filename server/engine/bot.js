@@ -7,6 +7,7 @@
 import { majiangAction } from './majiang-bot.js';
 import { spareTile } from './fluid.js';
 import { COIN_FACES } from '../../public/js/shared/blood.js';
+import { botPick } from './saki.js';
 
 export const LEVELS = ['normal', 'hard'];
 
@@ -25,9 +26,22 @@ export async function botAction(game, seat, requested = null, level = 'normal', 
   if (s.phase === 'result') return { type: 'ok' };
   // blood duel: a bot calls the coin at random
   if (s.phase === 'coin') return { type: 'coin', call: COIN_FACES[Math.floor(Math.random() * 2)] };
+  // Saki cards: the bot picks its card for the hand
+  if (s.phase === 'pick') return botPick(game, seat);
   const v = game.view(seat);
   const o = v.options;
   if (!o) return null;
+  // Saki cards: what the AI cannot see (a wildcard, a win with no yaku,
+  // Sumire's ron on the previous discard, Yuu's pon of a red dragon) the
+  // bot takes whenever it is offered
+  if (s.saki) {
+    if (o.kind === 'turn' && o.tsumo) return { type: 'tsumo' };
+    if (o.kind === 'response' && o.ron) return { type: 'ron' };
+    if (o.kind === 'response' && o.ronPrev !== undefined) return { type: 'ronPrev' };
+    if (o.kind === 'response' && o.ponRed) return { type: 'ponRed' };
+    // (an extra turn is one more draw: always taken)
+    if (o.kind === 'response' && o.extra) return { type: 'extra' };
+  }
   // Fluid wall: the bot the wall feeds goes along with it. It keeps what
   // the yakuman needs, throws the rest away, calls nothing and wins only
   // by drawing the last tile.

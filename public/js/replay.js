@@ -9,6 +9,7 @@
 // (repeticion.html), as in the animation lab.
 import { createTable3D } from './three3d/table3d.js';
 import { showCallouts } from './render.js';
+import { replaySakiHTML, openPrinted } from './saki-ui.js';
 import { describeStep } from './shared/playlog.js';
 import { moveLines } from './shared/commentary.js';
 import { WIND_KANJI, DRAW_NAMES } from './shared/tiles.js';
@@ -74,7 +75,8 @@ function newTable(firstView) {
     table.destroy();
   }
   abort = new AbortController();
-  table = createTable3D(stage, { signal: abort.signal, onPick: () => {} });
+  // (a Saki card on the felt shows as printed)
+  table = createTable3D(stage, { signal: abort.signal, onPick: () => {}, onSakiCard: (abs, id) => openPrinted(id) });
   table.setCallouts([...stage.querySelectorAll('.callout')]);
   table.setCinema(true);
   table.onCinema((on) => stage.classList.toggle('cinema', on));
@@ -96,7 +98,19 @@ function feed(v) {
   table.update(v, ui);
   showCallouts(stage, v, ui);
   showScores(v);
+  // Saki cards: the four cards of the hand, each opens as printed
+  const cards = replaySakiHTML(v);
+  if (cards !== shownCards) {
+    shownCards = cards;
+    $('#rp-saki').innerHTML = cards;
+    $('#rp-saki').classList.toggle('hidden', !cards);
+  }
 }
+let shownCards = '';
+$('#rp-saki').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-saki-print]');
+  if (b) openPrinted(b.dataset.sakiPrint);
+});
 
 function showSeats() {
   $('#rp-seats').innerHTML = names.map((n, i) => `<button class="paper" type="button" data-seat="${i}" aria-pressed="${i === look.seat}">${esc(n || `Asiento ${i + 1}`)}</button>`).join('');

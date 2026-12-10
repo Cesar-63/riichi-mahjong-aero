@@ -20,7 +20,7 @@ servidor. Es una prueba de concepto comunitaria y sin fines de lucro.
 | | |
 | --- | --- |
 | Duración | Tonpuusen (東風戦). Si nadie llega a 30.000 al final de 東4, se juega 南 a muerte súbita (termina apenas alguien tenga ≥30.000; como máximo hasta 南4). |
-| Puntos | 25.000 iniciales, 30.000 de retorno, uma +20/+10/−10/−20 (con [duelo de sangre](#modo-duelo-de-sangre), +30/+10/−10/−30), oka +20 al 1º. Los depósitos de riichi que queden en mesa van al 1º. Empates por orden de asiento inicial. |
+| Puntos | 25.000 iniciales, 30.000 de retorno, uma +20/+10/−10/−20 (con [duelo de sangre](#modo-duelo-de-sangre), +30/+10/−10/−30), oka +20 al 1º (con [cartas Saki](#cartas-saki), 30.000 iniciales y sin oka). Los depósitos de riichi que queden en mesa van al 1º. Empates por orden de asiento inicial. |
 | Fin anticipado | Bancarrota (<0). Agari-yame / tenpai-yame automático del oya en el último kyoku si va 1º y tiene ≥30.000. |
 | Yaku | Todos los estándar más yakuman (kokushi, suuankou, daisangen, shou/daisuushii, tsuuiisou, chinroutou, ryuuiisou, chuuren, suukantsu, tenhou, chiihou). Kuitan permitido. Kazoe yakuman con 13 han. Sin doble yakuman (sí se suman yakuman distintos). Sin kiriage mangan. |
 | Dora | Dora, kan-dora (ankan al momento; minkan/kakan tras el descarte), ura-dora con riichi, **3 akadora** (un 5 rojo por palo). |
@@ -511,6 +511,86 @@ tsubame-gaeshi). Los bots nunca acusan sin haber visto nada.
 
 Las escenas **Garito: la oruga y tsubame-gaeshi** y **Garito: dados
 cargados** del laboratorio muestran los gestos.
+
+## Cartas Saki
+
+Las «Cartas Saki para Mahjong» (#137), de Anton00, KlorofinMaster y
+DramaTheurgist, con ilustraciones de PilaYamato y traducción al español de
+Acertrox y Caballo; basadas en *Saki*, de Ritz Kobayashi. Cada jugador juega
+cada mano con la habilidad de un personaje. Se elige en **Cartas** del menú
+(práctica o al abrir una sala; en la sala de espera el anfitrión la puede
+cambiar). No va en Tōzai, y con cartas siempre se juega con el muro y las
+fichas normales y sin mañas.
+
+- **Cartas Saki:** cada jugador recibe 4 cartas distintas para toda la
+  partida. Al empezar cada mano, después del reparto, elige una en la hoja
+  **Elige tu carta** (con la mano a la vista debajo). Se puede repetir carta
+  de una mano a otra.
+- **Carrera de 2:** cada mano se reparten 2 cartas nuevas y se juega una;
+  todas vuelven al mazo al terminar.
+- Se empieza con **30.000 puntos** (retorno 30.000, sin oka).
+- La carta queda boca abajo hasta que los cuatro eligieron: entonces se dan
+  vuelta todas a la vez y un cartel muestra quién juega con quién. Kasumi
+  pide una pinta, Megan un rival y Nelly una opción. Si se acaba el tiempo
+  (30 s), se juega la misma carta que en la mano anterior, o la primera.
+- Las cartas se ven como las impresas: el marco con el retrato de PilaYamato,
+  el nombre y la habilidad en el pergamino de flores (en español, con las
+  aclaraciones del salón). En un teléfono de lado se acuestan: el retrato a la
+  izquierda y el texto al lado, para que se lea entero sobre la mano. En el
+  mazo completo, tocar una carta la muestra tal como fue impresa.
+
+**Durante la mano.** La carta de cada jugador queda **sobre la mesa**, en el
+paño a su izquierda (entre su río y el del jugador anterior), mirando a su
+dueño: es una copia liviana de la carta impresa. Mientras se elige, la carta
+ya elegida espera boca abajo; cuando los cuatro eligieron, se dan vuelta.
+**Tocar una carta de la mesa la abre en grande**, en alta resolución, al lado
+de la bandeja: el retrato, la habilidad, la aclaración del salón, de quién es
+y qué está haciendo ahora; con ‹ › se pasa a la de los demás, y **Ver
+impresa** la muestra tal como fue impresa. Queda abierta mientras se juega
+(no tapa la mano) hasta cerrarla con ✕. La abren también la bandeja
+**Cartas · 札** del borde derecho, el nombre de la carta en la placa de cada
+rival y **Tu carta** en la papeleta. La bandeja muestra además el estado de
+cada carta: el duelo de Megan, los dora perdidos de Kuro, el boca abajo ya
+usado de Nodoka, el turno extra en curso. **Ver todas las cartas** (también en
+el menú de la partida y en el lobby) abre el mazo entero. En la
+**repetición**, las cartas están sobre la mesa y en el panel, con su texto, y
+cada una se abre como fue impresa. Cada habilidad que se dispara se avisa
+(turno extra, honba de Teru, tsumogiri castigado por Koromo, apuesta de
+Aislinn, cobro de Jun, cambio de Choe, fin del duelo…).
+
+- **Boca abajo:** con Nodoka (una vez por mano), Tomoki (mientras un rival en
+  riichi tiene ippatsu) o Mihoko (si tu último descarte es igual al del
+  shimocha), el botón **Boca abajo** y luego la ficha. Los demás no la ven,
+  nadie puede llamarla ni hacer ron sobre ella y no cuenta para el furiten.
+  El turno extra de Shiromi obliga a descartar boca abajo.
+- **Turno extra (opcional):** quien gana un turno extra (Aislinn, Tomoe,
+  Jun, Shiromi) lo decide con su descarte, mientras los demás deciden si lo
+  llaman: **Turno extra** o **Pasar**, como pide el reglamento. Si alguien
+  llama, se pierde igual; si se acaba el tiempo, se toma. Los bots siempre lo
+  toman; el juego automático solo lo toma con el auto descarte (D) puesto, y
+  ni «sin llamadas» (C) ni el paso rápido lo rechazan.
+- **Botones nuevos al responder:** **Ron** al descarte anterior (Sumire),
+  **Pon al rojo** sobre un dragón rojo de cualquier río (Yuu), **Cambiar** un
+  viento por una ficha tuya (Choe) y el chi de Yukiko a cualquiera, que gana
+  incluso al ron.
+- Las manos que una carta revela (Komaki, los rivales de Mihoko cuando va
+  última) se ven abiertas en la mesa.
+- En la hoja del resultado se ven los han de cada carta (Seiko, Yuu, Arata,
+  Kasumi, Tomoe, Kaori) y lo que cambió el pago (Touka, Teru, Hao, Hiroe,
+  Yukiko, el duelo, Komaki, Nelly).
+
+Los bots eligen su carta según su mano y su lugar en la tabla, y aprovechan
+las habilidades que les ofrece el servidor (ron al anterior, pon al rojo).
+Los descartes boca abajo sí les llegan en su registro mjai.
+
+**Cómo juega este salón lo que las cartas dejan abierto.** Cada carta lo dice
+en su nota: el castigo de Koromo siempre mueve 2 fichas; el cambio de Choe se
+hace si nadie llama el viento; Kasumi nunca deja a un rival en 0 han; Kirame
+muestra como mucho 5 indicadores de dora; los kan abiertos cuentan como pon
+para Seiko. **No están en el mazo:** Kataoka Yuuki y Nanpo Kazue (el
+reglamento los saca en partidas al Este) y Kanbara Satomi, Oohoshi Awai,
+Kajiki Yumi, Shibuya Takami, Onjouji Toki, Atarashi Ako y Kunihiro Hajime
+(mueven el muro o los grupos de formas que la mesa todavía no tiene).
 
 ## Muro y robos
 
@@ -1326,19 +1406,22 @@ server/engine/analysis.js  Comentarios sin IA: shanten, fichas vivas, peligro, y
 server/engine/bot.js     Bots: decisión, peticiones del compañero, respaldo
 server/engine/cheats.js  Modo garito: las mañas en el muro y la mano, y las de los bots
 server/engine/fluid.js   Muro fluido (experimento): el yakuman más cercano a una mano
+server/engine/saki.js    Cartas Saki: reparto, elección y cada habilidad (puntaje, turnos, llamadas, pagos)
 server/engine/majiang-bot.js  Adaptador a majiang-ai (registro mjai → majiang-core)
 server/engine/mortal/    Bot difícil: codificador (WASM), red (ONNX), adaptador a Mortal y su revisión de una mano (review.js)
 mortal/                  Fuentes del bot difícil (libriichi en Rust) y herramientas
 public/                  Cliente (index.html, css/, js/)
 public/models/personajes/  Personajes de la mesa (glTF con esqueleto)
 public/img/personajes/   Retratos de los personajes para el lobby
+public/img/saki/         Cartas Saki recortadas de las hojas impresas: la carta entera, una copia liviana para la mesa 3D (-sm), su parte de arriba, el retrato redondo y el pergamino del texto
 scripts/personajes/      Arma los personajes (build.py), sus retratos (retratos.mjs) y trae los de Meshy (importar.py)
 public/img/              Dibujos SVG del salón (lámpara, luz, humo, pared, marco, pizarra, tiza, papel arrugado, huella, chincheta)
-public/js/shared/        Modelo de fichas, lista de personajes, niveles de la racha (streak.js), reglas del duelo de sangre (blood.js), las mañas del garito (cheats.js) y registro de jugadas de la vista de transmisión (playlog.js), qué riichi tienen cinemática (drama.js) y las frases del comentarista (commentary.js)
+public/js/shared/        Modelo de fichas, lista de personajes, niveles de la racha (streak.js), reglas del duelo de sangre (blood.js), las mañas del garito (cheats.js), las cartas Saki (saki.js) y registro de jugadas de la vista de transmisión (playlog.js), qué riichi tienen cinemática (drama.js) y las frases del comentarista (commentary.js)
 public/js/blood-ui.js    Duelo de sangre en pantalla: opción, medidor, moneda, efectos
 public/js/cheats-ui.js   Modo garito en pantalla: opción, bandeja de mañas, acusación, selector de la oruga
 public/js/relay-ui.js    Modo Tōzai en pantalla: relevo en las placas, la papeleta y el aviso al cambiar
-public/js/three3d/       Mesa 3D (three.js); lobby3d.js: el salón detrás del menú; tuning.js: velocidades, tiempos y luz; climate.js: climas de la racha; hallucinate.js: alucinaciones del duelo de sangre; bloodmachine.js: sus máquinas de sangre; gestures.js: gestos de las mañas del garito; payments.js: pago con palitos (física); sticks.js: palitos del cajón y quién le paga a quién
+public/js/saki-ui.js     Cartas Saki en pantalla: opción, hoja para elegir, bandeja de cartas, avisos y el mazo
+public/js/three3d/       Mesa 3D (three.js); lobby3d.js: el salón detrás del menú; tuning.js: velocidades, tiempos y luz; climate.js: climas de la racha; hallucinate.js: alucinaciones del duelo de sangre; bloodmachine.js: sus máquinas de sangre; sakicards.js: las cartas Saki sobre el paño; gestures.js: gestos de las mañas del garito; payments.js: pago con palitos (física); sticks.js: palitos del cajón y quién le paga a quién
 public/repeticion.html   Ver partidas: repetición y espectador en vivo (js/replay.js)
 public/js/report.js      El letrero de reportes: pantallazo, estado del cliente, errores y la hoja
 public/reportes.html     Lectura de los reportes (js/reports-admin.js), con REPORTS_KEY

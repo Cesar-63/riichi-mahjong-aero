@@ -22,8 +22,17 @@ function mulberry32(seed) {
 // discard that keeps the shanten low.
 function randomMove(g, seat, rng) {
   const o = g.view(seat).options;
+  // Saki cards: the hand's card, and the abilities now and then
+  if (o.kind === 'pick') {
+    const hand = g.s.saki.hands[seat];
+    return { type: 'pick', card: hand[Math.floor(rng() * hand.length)], suit: 'p', target: (seat + 2) % 4, option: 1 };
+  }
   if (o.kind === 'response') {
     if (o.ron) return { type: 'ron' };
+    if (o.ronPrev !== undefined) return { type: 'ronPrev' };
+    if (o.extra) return { type: rng() < 0.7 ? 'extra' : 'pass' };
+    if (o.ponRed && rng() < 0.5) return { type: 'ponRed' };
+    if (o.swap && rng() < 0.5) return { type: 'swap', give: o.swap[0] };
     if (o.minkan && rng() < 0.2) return { type: 'minkan' };
     if (o.pon && rng() < 0.15) return { type: 'pon', tiles: o.pon[0] };
     if (o.chi && rng() < 0.1) return { type: 'chi', tiles: o.chi[Math.floor(rng() * o.chi.length)].tiles };
@@ -36,7 +45,8 @@ function randomMove(g, seat, rng) {
   const k = g.s.k;
   const after = (id) => shanten(counts34(k.hands[seat].filter((x) => x !== id)), k.melds[seat].length);
   const scored = o.discard.map((id) => ({ id, sh: after(id) + rng() * 0.9 }));
-  return { type: 'discard', tile: scored.sort((a, b) => a.sh - b.sh)[0].id };
+  const tile = scored.sort((a, b) => a.sh - b.sh)[0].id;
+  return o.facedown && rng() < 0.4 ? { type: 'discard', tile, facedown: true } : { type: 'discard', tile };
 }
 
 // A whole game (in the back room the players also play tricks and accuse),
@@ -114,6 +124,17 @@ test('the record also plays again fluid wall, blood and back-room games', () => 
   checkReplay(playGame(6, { blood: 'akagi', washizu: true }));
   checkReplay(playGame(7, { cheats: true }));
   checkReplay(playGame(8, { cheats: true, blood: 'washizu' }));
+});
+
+test('the record plays again a game with Saki cards: the picks, the face-down discards and the extra turns', () => {
+  for (const [seed, cards] of [[12, 'saki'], [10, 'race']]) {
+    const game = playGame(seed, { cards });
+    checkReplay(game);
+    const acts = game.recs.flatMap((r) => r.acts.map((x) => x.a));
+    assert.ok(acts.some((a) => a.type === 'pick' && a.card), 'the picks are recorded');
+    if (cards === 'saki') assert.ok(acts.some((a) => a.facedown), 'a face-down discard is recorded');
+    if (cards === 'saki') assert.ok(acts.some((a) => a.type === 'extra'), 'an extra turn taken is recorded');
+  }
 });
 
 test('a replay can stop at a move or at a time', () => {

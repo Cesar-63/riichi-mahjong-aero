@@ -15,6 +15,13 @@ import { CHEATS, CHEAT_KINDS, ACCUSE_FINE } from '../../public/js/shared/cheats.
 import {
   ownWall, wallSlot, stackDragons, tenpaiTypes, idsFor, rewriteLog,
 } from './cheats.js';
+import { CARD_MODES, SAKI_START } from '../../public/js/shared/saki.js';
+import {
+  sakiState, sakiDeal, sakiPick, defaultPick, plays, agariFor, waitsFor, blockedWin,
+  scoreMods, wildFor, ignoresFuriten, turnMods, onDiscard, extraTurn, extraOffer, declineExtra, onRiichi, onCall,
+  responseMods, priorityCaller, swapWind, sakiPay, kirameDora, nellyRefund, notenPay,
+  onEndKyoku, revealedSeats, sakiView, pondView,
+} from './saki.js';
 
 export const DEFAULT_CONFIG = {
   startScore: 25000,
@@ -35,6 +42,9 @@ export const DEFAULT_CONFIG = {
   // The back room (modo garito, shared/cheats.js): every player has a few
   // tricks, and anybody may accuse a player of cheating
   cheats: false,
+  // Saki cards (shared/saki.js, engine/saki.js): null, 'saki' (four cards
+  // for the game, one picked each hand) or 'race' (two new ones each hand)
+  cards: null,
 };
 
 function cryptoRandom() {
@@ -44,11 +54,12 @@ function cryptoRandom() {
 }
 
 const SEATS = [0, 1, 2, 3];
+const LAST = -1; // call(): the last discard
 
 export { deadSlot };
 
 // The fields of an action worth keeping in the record (a client may send more).
-const ACT_FIELDS = ['type', 'tile', 't', 'tiles', 'call', 'kind', 'give', 'take', 'target'];
+const ACT_FIELDS = ['type', 'tile', 't', 'tiles', 'call', 'kind', 'give', 'take', 'target', 'card', 'suit', 'option', 'facedown'];
 const cleanAction = (a) => Object.fromEntries(ACT_FIELDS.filter((f) => a[f] !== undefined).map((f) => [f, a[f]]));
 
 export class Game {
@@ -71,6 +82,8 @@ export class Game {
   static create(names, config = {}, rng = cryptoRandom) {
     const cfg = { ...DEFAULT_CONFIG, ...config };
     if (!bloodRate(cfg.blood)) cfg.blood = null;
+    if (!CARD_MODES.includes(cfg.cards) || cfg.cards === 'none') cfg.cards = null;
+    if (cfg.cards && !config.startScore) cfg.startScore = SAKI_START;
     if (cfg.blood && !config.uma) cfg.uma = BLOOD_UMA.slice();
     const s = {
       config: cfg,
@@ -108,6 +121,7 @@ export class Game {
         turnUsed: null,
         log: [],
       } : null,
+      saki: cfg.cards ? sakiState(cfg.cards) : null,
       seq: 0,
       events: [],
     };
@@ -254,6 +268,8 @@ export class Game {
     this.event({ type: 'start' });
     if (stacker !== undefined) this.suspect(stacker, 'tsumikomi');
     this.draw(this.dealer());
+    // Saki cards: everybody picks a card before the first discard
+    if (this.s.saki) sakiDeal(this);
   }
 
   // Fluid wall ("always a yakuman", fluid.js): the hands are dealt as
@@ -345,14 +361,41 @@ export class Game {
   // Waits excluding tiles the player already holds all four copies of.
   realWaits(seat, hand = this.k.hands[seat]) {
     const c = counts34(hand);
+    if (this.s.saki) {
+      // (Saki's winds all stand for West: no copies to count)
+      const w = waitsFor(this, seat, hand);
+      return plays(this, seat, 'saki') ? w : w.filter((t) => c[t] + this.meldCount(seat, t) < 4);
+    }
     return waits(c).filter((t) => c[t] + this.meldCount(seat, t) < 4);
+  }
+
+  // The shape's waits, as the seat's card reads the hand (Saki cards)
+  handWaits(seat, hand = this.k.hands[seat]) {
+    return this.s.saki ? waitsFor(this, seat, hand) : waits(counts34(hand));
+  }
+
+  // A complete hand (14 tiles' worth), as the seat's card reads it
+  agariOf(seat, ids) {
+    return this.s.saki ? agariFor(this, seat, ids) : isAgari(counts34(ids));
+  }
+
+  // The hand's best reading. Miyanaga Saki *may* treat winds as West: both
+  // ways are tried.
+  score(ctx) {
+    const r = evaluate(ctx);
+    if (!ctx.saki || !ctx.saki.west) return r;
+    const plain = evaluate({ ...ctx, saki: { ...ctx.saki, west: false } });
+    if (!r || (plain && plain.base > r.base)) return plain;
+    return r;
   }
 
   isFuriten(seat) {
     const k = this.k;
+    if (this.s.saki && ignoresFuriten(this, seat)) return false;
     if (k.furitenTemp[seat] || k.furitenRiichi[seat]) return true;
-    const own = new Set(k.discards[seat].map((d) => tileType(d.tile)));
-    return waits(counts34(k.hands[seat])).some((t) => own.has(t));
+    // (a face-down discard does not exist: no furiten for it)
+    const own = new Set(k.discards[seat].filter((d) => !d.facedown).map((d) => tileType(d.tile)));
+    return this.handWaits(seat).some((t) => own.has(t));
   }
 
   breakIppatsu() {
@@ -370,13 +413,15 @@ export class Game {
     k.doraCount++;
   }
 
-  buildCtx(seat, winTile, tsumo, chankan = false) {
+  // closed: the closed tiles with the winning one, when they are not the
+  // hand's own (a Saki card's wildcard)
+  buildCtx(seat, winTile, tsumo, chankan = false, closed = null) {
     const k = this.k;
     const r = k.riichi[seat];
     const hand = k.hands[seat];
     const firstGo = !k.callsMade && k.discardCount[seat] === 0;
-    return {
-      closed: tsumo ? hand.slice() : [...hand, winTile],
+    const ctx = {
+      closed: closed || (tsumo ? hand.slice() : [...hand, winTile]),
       melds: k.melds[seat].map((m) => ({ type: m.type, tiles: m.tiles })),
       winTile,
       tsumo,
@@ -393,6 +438,8 @@ export class Game {
       dora: k.dead.slice(4, 4 + k.doraCount),
       ura: k.dead.slice(9, 9 + k.doraCount),
     };
+    if (this.s.saki) ctx.saki = scoreMods(this, seat, ctx);
+    return ctx;
   }
 
   // ------------------------------------------------------------- options
@@ -404,11 +451,12 @@ export class Game {
     const opts = { discard: [], riichi: [], tsumo: false, ankan: [], kakan: [], kyuushu: false };
     if (k.afterCall) {
       opts.discard = hand.filter((id) => !k.kuikae.includes(tileType(id)));
-      return opts;
+      return this.s.saki ? turnMods(this, seat, opts) : opts;
     }
     const r = k.riichi[seat];
     const c = counts34(hand);
-    if (isAgari(c) && evaluate(this.buildCtx(seat, k.drawn, true))) opts.tsumo = true;
+    if (this.agariOf(seat, hand) && !(this.s.saki && blockedWin(this, seat, this.tilesOf(seat)))
+        && this.score(this.buildCtx(seat, k.drawn, true))) opts.tsumo = true;
     opts.discard = r ? [k.drawn] : hand.slice();
 
     if (!r && this.isClosed(seat) && this.s.players[seat].score >= 1000 && k.wall.length >= 4 && this.riichiBloodOk(seat)) {
@@ -440,7 +488,12 @@ export class Game {
       const kinds = YAOCHUU.filter((t) => c[t] > 0).length;
       if (kinds >= 9) opts.kyuushu = true;
     }
-    return opts;
+    return this.s.saki ? turnMods(this, seat, opts) : opts;
+  }
+
+  // every tile of a seat: the closed hand and its melds
+  tilesOf(seat, extra = []) {
+    return [...this.k.hands[seat], ...extra, ...this.k.melds[seat].flatMap((m) => m.tiles)];
   }
 
   // A closed kan during riichi must not change the waits or the hand reading.
@@ -467,15 +520,21 @@ export class Game {
     c[tileType(id)]++;
     if (kind === 'ankan') {
       if (k.melds[seat].length || !isKokushi(c)) return false;
-    } else if (!isAgari(c)) return false;
+    } else if (!this.agariOf(seat, [...k.hands[seat], id])) {
+      // Karijuku Tomoe in riichi: the white dragon is always her winning tile
+      return !!this.s.saki && kind === 'discard' && !this.isFuriten(seat) && wildFor(this, seat, id, false) !== null;
+    }
     if (this.isFuriten(seat)) return false;
-    return !!evaluate(this.buildCtx(seat, id, false, kind !== 'discard'));
+    if (this.s.saki && blockedWin(this, seat, this.tilesOf(seat, [id]))) return false;
+    return !!this.score(this.buildCtx(seat, id, false, kind !== 'discard'));
   }
 
   responseOptions(from, id, kind) {
     const k = this.k;
     const t = tileType(id);
     const out = {};
+    // a face-down discard (Saki cards) does not exist: nobody may take it
+    if (kind === 'discard' && k.discards[from].length && k.discards[from].at(-1).facedown) return out;
     for (const s of SEATS) {
       if (s === from) continue;
       const o = {};
@@ -497,7 +556,7 @@ export class Game {
       }
       if (Object.keys(o).length) out[s] = o;
     }
-    return out;
+    return this.s.saki ? responseMods(this, from, id, kind, out) : out;
   }
 
   chiOptions(hand, t) {
@@ -529,6 +588,7 @@ export class Game {
     }
     if (s.phase === 'result') return SEATS.filter((x) => !s.result.ready[x]);
     if (s.phase === 'coin') return s.coin.seats.filter((x) => !s.coin.tosses[x]);
+    if (s.phase === 'pick') return SEATS.filter((x) => s.saki.picks[x] === null);
     return [];
   }
 
@@ -568,13 +628,15 @@ export class Game {
     const k = s.k;
     if (a.type === 'cheat') return this.cheat(seat, a);
     if (a.type === 'accuse') return this.accuse(seat, a.target);
+    if (s.phase === 'pick') return sakiPick(this, seat, a);
     if (s.phase === 'turn') {
       if (k.turn !== seat) throw new Error('not your turn');
       const o = this.turnOptions(seat);
       switch (a.type) {
         case 'discard':
           if (!o.discard.includes(a.tile)) throw new Error('illegal discard');
-          return this.discard(seat, a.tile, false);
+          if (a.facedown && !o.facedown && !o.facedownOnly) throw new Error('No puedes descartar boca abajo');
+          return this.discard(seat, a.tile, false, !!(a.facedown || o.facedownOnly));
         case 'riichi':
           if (!o.riichi.includes(a.tile)) throw new Error('illegal riichi');
           return this.discard(seat, a.tile, true);
@@ -602,7 +664,13 @@ export class Game {
       if (a.type === 'minkan' && !o.minkan) throw new Error('cannot kan');
       if (a.type === 'pon' && !(o.pon || []).some((x) => sameIds(x, a.tiles))) throw new Error('cannot pon');
       if (a.type === 'chi' && !(o.chi || []).some((x) => sameIds(x.tiles, a.tiles))) throw new Error('cannot chi');
-      if (!['ron', 'pon', 'chi', 'minkan', 'pass'].includes(a.type)) throw new Error('bad action');
+      // Saki cards: Yuu's pon of a red dragon, Sumire's ron on the previous
+      // discard, Choe's swap of a wind
+      if (a.type === 'ponRed' && !o.ponRed) throw new Error('cannot pon');
+      if (a.type === 'ronPrev' && o.ronPrev === undefined) throw new Error('cannot ron');
+      if (a.type === 'swap' && !(o.swap || []).includes(a.give)) throw new Error('cannot swap');
+      if (a.type === 'extra' && !o.extra) throw new Error('No tienes un turno extra');
+      if (!['ron', 'pon', 'chi', 'minkan', 'pass', 'ponRed', 'ronPrev', 'swap', 'extra'].includes(a.type)) throw new Error('bad action');
       p.resp[seat] = a;
       if (this.pendingSeats().length === 0) this.resolveWindow();
       return;
@@ -623,27 +691,42 @@ export class Game {
 
   defaultAction(seat) {
     const s = this.s;
+    if (s.phase === 'pick') return this.act(seat, defaultPick(this, seat));
     if (s.phase === 'turn') {
       const o = this.turnOptions(seat);
       const tile = o.discard.includes(this.k.drawn) ? this.k.drawn : o.discard[o.discard.length - 1];
       return this.act(seat, { type: 'discard', tile });
     }
-    if (s.phase === 'response') return this.act(seat, { type: 'pass' });
+    // (an extra turn left unanswered is taken, as it always was)
+    if (s.phase === 'response') return this.act(seat, { type: this.k.pending.opts[seat] && this.k.pending.opts[seat].extra ? 'extra' : 'pass' });
     if (s.phase === 'result') return this.act(seat, { type: 'ok' });
     if (s.phase === 'coin') return this.act(seat, { type: 'coin', call: COIN_FACES[Math.floor(this.rng() * 2)] });
   }
 
-  discard(seat, id, riichi) {
+  // facedown: a Saki card's face-down discard (it does not exist for the
+  // others: no calls, no ron, no furiten)
+  discard(seat, id, riichi, facedown = false) {
     const k = this.k;
+    const tsumogiri = id === k.drawn;
+    if (this.s.saki) {
+      onDiscard(this, seat, id, {
+        facedown, riichi, tsumogiri, afterCall: k.afterCall,
+        dealerFirst: seat === this.dealer() && k.discardCount[seat] === 0 && !k.callsMade,
+      });
+    }
     const hand = k.hands[seat];
     hand.splice(hand.indexOf(id), 1);
     const r = k.riichi[seat];
-    if (r) r.ippatsu = false;
-    const tsumogiri = id === k.drawn;
-    k.discards[seat].push({ tile: id, tsumogiri, riichi, called: false });
+    // (an extra turn coming keeps a riichi's ippatsu for one more draw)
+    if (r && !(k.saki && k.saki.extraNext && k.saki.extraNext.seat === seat)) r.ippatsu = false;
+    const d = { tile: id, tsumogiri, riichi, called: false };
+    if (facedown) d.facedown = true;
+    // (Saki cards: the order of every discard, for genbutsu)
+    if (this.s.saki) d.n = (k.saki.n = (k.saki.n || 0) + 1);
+    k.discards[seat].push(d);
     k.furitenTemp[seat] = false;
     if (riichi) k.riichiPending = { seat, double: k.discardCount[seat] === 0 && !k.callsMade };
-    if (!k.callsMade && k.discardCount.reduce((a, b) => a + b, 0) < 4) k.firstDiscards.push(tileType(id));
+    if (!facedown && !k.callsMade && k.discardCount.reduce((a, b) => a + b, 0) < 4) k.firstDiscards.push(tileType(id));
     k.discardCount[seat]++;
     k.drawn = null;
     k.afterCall = false;
@@ -652,7 +735,7 @@ export class Game {
     this.flushPendingDora();
     if (riichi) this.log({ type: 'reach', actor: seat });
     this.log({ type: 'dahai', actor: seat, pai: mjaiTile(id), tsumogiri });
-    this.event({ type: riichi ? 'riichi' : 'discard', seat, tile: id });
+    this.event(facedown ? { type: 'discard', seat, tile: null, facedown: true } : { type: riichi ? 'riichi' : 'discard', seat, tile: id });
     this.openWindow('discard', seat, id);
   }
 
@@ -697,6 +780,10 @@ export class Game {
   openWindow(kind, from, tile) {
     const k = this.k;
     const opts = this.responseOptions(from, tile, kind);
+    // Saki cards: an extra turn is optional, the one who earned it says so
+    // while the others decide on the discard (a call cancels it anyway)
+    const extra = this.s.saki && kind === 'discard' ? extraOffer(this, from) : null;
+    if (extra) opts[from] = { extra };
     k.pending = { kind, from, tile, opts, resp: {} };
     this.s.phase = 'response';
     if (this.pendingSeats().length === 0) this.resolveWindow();
@@ -707,13 +794,17 @@ export class Game {
     const { kind, from, tile, resp } = k.pending;
     const t = tileType(tile);
     const order = [1, 2, 3].map((d) => (from + d) % 4);
-    const rons = order.filter((x) => resp[x] && resp[x].type === 'ron');
+    const opts = k.pending.opts;
+    // Saki cards: Yuu's pon of a red dragon and Yukiko's chii go before a ron
+    const prio = this.s.saki ? priorityCaller(this, order, resp, opts) : undefined;
+    const rons = prio !== undefined ? [] : order.filter((x) => resp[x] && resp[x].type === 'ron');
+    const facedown = kind === 'discard' && !!k.discards[from].at(-1).facedown;
 
     // Passing on a winning tile causes furiten (an ankan only counts for
-    // players who could actually rob it).
+    // players who could actually rob it; nobody sees a face-down discard).
     for (const x of order) {
-      if (rons.includes(x)) continue;
-      const missed = kind === 'ankan' ? !!(k.pending.opts[x] && k.pending.opts[x].ron) : waits(counts34(k.hands[x])).includes(t);
+      if (rons.includes(x) || facedown || (prio !== undefined && resp[x] && resp[x].type === 'ron')) continue;
+      const missed = kind === 'ankan' ? !!(k.pending.opts[x] && k.pending.opts[x].ron) : this.handWaits(x).includes(t);
       if (missed) {
         if (k.riichi[x]) k.furitenRiichi[x] = true;
         else k.furitenTemp[x] = true;
@@ -733,28 +824,47 @@ export class Game {
       this.s.kyoutaku++;
       k.riichi[seat] = { double, ippatsu: true };
       this.log({ type: 'reach_accepted', actor: seat });
+      if (this.s.saki) onRiichi(this, seat);
       if (k.riichi.every(Boolean)) return this.abortiveDraw('suucha');
     }
     if (k.kanCount === 4 && k.kansBy.filter((n) => n > 0).length > 1) {
       return this.abortiveDraw('suukaikan');
     }
 
-    const caller = order.find((x) => resp[x] && (resp[x].type === 'pon' || resp[x].type === 'minkan'))
+    const caller = prio ?? order.find((x) => resp[x] && (resp[x].type === 'pon' || resp[x].type === 'minkan'))
       ?? order.find((x) => resp[x] && resp[x].type === 'chi');
+    if (caller !== undefined && resp[caller].type === 'ponRed') {
+      const r = opts[caller].ponRed;
+      return this.call(caller, r.seat, r.tile, { type: 'pon', tiles: r.tiles }, r.index);
+    }
     if (caller !== undefined) return this.call(caller, from, tile, resp[caller]);
+
+    if (this.s.saki) {
+      // nobody took the discard: Sumire's ron on the one before it, then Choe's swap
+      const sumire = order.find((x) => resp[x] && resp[x].type === 'ronPrev');
+      if (sumire !== undefined) return this.agari([sumire], from, opts[sumire].ronPrev, 'discard');
+      const choe = order.find((x) => resp[x] && resp[x].type === 'swap');
+      if (choe !== undefined) swapWind(this, choe, from, resp[choe].give);
+    }
 
     if (!k.callsMade && k.firstDiscards.length === 4
         && isWind(k.firstDiscards[0]) && k.firstDiscards.every((x) => x === k.firstDiscards[0])) {
       return this.abortiveDraw('suufon');
     }
     if (k.wall.length === 0) return this.exhaustiveDraw();
+    // (the extra turn: taken unless its owner passed on it)
+    if (this.s.saki && resp[from] && resp[from].type === 'pass') declineExtra(this, from);
+    if (this.s.saki && extraTurn(this, from)) return undefined;
     return this.draw((from + 1) % 4);
   }
 
-  call(seat, from, tile, a) {
+  // at: the pond index of the tile taken, when it is not the last discard
+  // (Matsumi Yuu's pon of an older red dragon)
+  call(seat, from, tile, a, at = LAST) {
     const k = this.k;
     const t = tileType(tile);
-    k.discards[from][k.discards[from].length - 1].called = true;
+    k.discards[from][at === LAST ? k.discards[from].length - 1 : at].called = true;
+    if (this.s.saki) onCall(this, seat, from, a.type);
     this.breakIppatsu();
     k.callsMade = true;
     const hand = k.hands[seat];
@@ -815,39 +925,60 @@ export class Game {
     const deltas = [0, 0, 0, 0];
     const wins = [];
     const dealer = this.dealer();
+    // (Saki cards: Teru adds honba during the hand)
+    const honba = s.honba + (k.saki ? k.saki.honba : 0);
+    // Nelly (option 1) dealing in: the sticks on the table go to her
+    const nelly = !tsumo && !!s.saki && plays(this, from, 'nelly') && s.saki.params[from].option === 1;
     winners.forEach((w, i) => {
-      const ctx = this.buildCtx(w, tile, tsumo, kind === 'kakan' || kind === 'ankan');
-      const res = evaluate(ctx);
+      // a Saki card's wildcard: the tile (which stays in the hand) is
+      // scored as the winning tile that is worth the most
+      let wild = null;
+      if (s.saki) {
+        kirameDora(this, w);
+        const as = wildFor(this, w, tile, tsumo);
+        if (as !== null) wild = { real: tile, as };
+      }
+      const rest = tsumo ? k.hands[w].filter((x) => x !== tile) : k.hands[w];
+      const ctx = wild
+        ? this.buildCtx(w, wild.as, tsumo, kind === 'kakan' || kind === 'ankan', [...rest, wild.as])
+        : this.buildCtx(w, tile, tsumo, kind === 'kakan' || kind === 'ankan');
+      const res = this.score(ctx);
       const isDealer = w === dealer;
-      const pay = [0, 0, 0, 0];
+      let pay = [0, 0, 0, 0];
       // what each payer owes on a plain self draw (no pao), before honba
       let split = null;
       let paoSeat = null;
+      let notes = [];
+      let honbaPoints = honba * 300;
       if (res.yakumanKeys.includes('daisangen') && k.pao[w].daisangen !== null) paoSeat = k.pao[w].daisangen;
       if (res.yakumanKeys.includes('daisuushii') && k.pao[w].daisuushii !== null) paoSeat = k.pao[w].daisuushii;
-      if (tsumo) {
+      if (s.saki) {
+        const r = sakiPay(this, w, from, res, ctx, honba, paoSeat, { ronValue, tsumoValues });
+        ({ pay, split, notes } = r);
+        honbaPoints = tsumo && paoSeat === null ? r.honbaUnit * 100 * pay.filter((p, x) => x !== w && p > 0).length : r.honbaUnit * 300;
+      } else if (tsumo) {
         if (paoSeat !== null) {
-          pay[paoSeat] = ronValue(res.base, isDealer) + s.honba * 300;
+          pay[paoSeat] = ronValue(res.base, isDealer) + honba * 300;
         } else {
           const tv = tsumoValues(res.base, isDealer);
           split = tv;
           for (const x of SEATS) {
-            if (x !== w) pay[x] = (x === dealer ? tv.dealer : tv.other) + s.honba * 100;
+            if (x !== w) pay[x] = (x === dealer ? tv.dealer : tv.other) + honba * 100;
           }
         }
       } else {
         const total = ronValue(res.base, isDealer);
         if (paoSeat !== null && paoSeat !== from) {
           pay[paoSeat] += total / 2;
-          pay[from] += total / 2 + s.honba * 300;
+          pay[from] += total / 2 + honba * 300;
         } else {
-          pay[from] += total + s.honba * 300;
+          pay[from] += total + honba * 300;
         }
       }
       const gain = pay.reduce((a, b) => a + b, 0);
       this.duelPay(w, pay);
       const own = pay.map((p) => -p);
-      own[w] += gain + (i === 0 ? s.kyoutaku * 1000 : 0);
+      own[w] += gain + (i === 0 && !nelly ? s.kyoutaku * 1000 : 0);
       SEATS.forEach((x) => { deltas[x] += own[x]; });
       this.log({
         type: 'hora',
@@ -856,11 +987,11 @@ export class Game {
         deltas: own,
         ura_markers: ctx.riichi ? ctx.ura.map(mjaiTile) : [],
       });
-      wins.push({
+      const win = {
         seat: w,
         from,
         tsumo,
-        hand: sortTiles(ctx.closed.filter((x) => x !== tile)),
+        hand: sortTiles(rest),
         winTile: tile,
         melds: k.melds[w],
         yaku: res.yaku,
@@ -870,14 +1001,23 @@ export class Game {
         // points: all the winner collects (honba included; riichi deposits
         // are not). handPoints: the hand's own value; honbaPoints: the rest
         points: gain,
-        handPoints: gain - s.honba * 300,
-        honbaPoints: s.honba * 300,
+        handPoints: gain - honbaPoints,
+        honbaPoints,
         tsumoSplit: split,
         label: limitName(res),
         pao: paoSeat,
         ura: ctx.riichi ? ctx.ura : [],
-      });
+      };
+      // Saki cards: what the cards changed in this win, and a wildcard
+      if (s.saki) {
+        win.saki = notes;
+        if (wild) win.wild = wild;
+        // Sumire's ron on the discard before the last one
+        if (!tsumo && tile !== k.discards[from].at(-1).tile) win.prev = true;
+      }
+      wins.push(win);
     });
+    if (nelly) nellyRefund(this, from, deltas);
     s.kyoutaku = 0;
     this.event({ type: tsumo ? 'tsumo' : 'ron', seat: winners[0], seats: winners });
     this.endKyoku({ type: 'agari', wins, deltas }, winners.includes(dealer));
@@ -887,10 +1027,12 @@ export class Game {
     const k = this.k;
     const dealer = this.dealer();
     const tenpai = SEATS.filter((x) => this.realWaits(x).length > 0);
+    // (a face-down discard does not exist)
+    const pond = (x) => k.discards[x].filter((d) => !d.facedown);
     const nagashi = SEATS.filter(
-      (x) => k.discards[x].length > 0 && k.discards[x].every((d) => isYaochuu(tileType(d.tile)) && !d.called),
+      (x) => pond(x).length > 0 && pond(x).every((d) => isYaochuu(tileType(d.tile)) && !d.called),
     );
-    const deltas = [0, 0, 0, 0];
+    let deltas = [0, 0, 0, 0];
     if (nagashi.length) {
       for (const n of nagashi) {
         for (const x of SEATS) {
@@ -900,11 +1042,13 @@ export class Game {
           deltas[n] += p;
         }
       }
-    } else if (tenpai.length > 0 && tenpai.length < 4) {
+    } else if (this.s.saki) deltas = notenPay(this, tenpai);
+    else if (tenpai.length > 0 && tenpai.length < 4) {
       for (const x of SEATS) {
         deltas[x] = tenpai.includes(x) ? 3000 / tenpai.length : -3000 / (4 - tenpai.length);
       }
     }
+    if (this.s.saki) for (const x of SEATS) nellyRefund(this, x, deltas);
     const hands = {};
     for (const x of tenpai) hands[x] = sortTiles(k.hands[x]);
     this.log({ type: 'ryukyoku', deltas });
@@ -916,9 +1060,11 @@ export class Game {
   }
 
   abortiveDraw(reason, extra = {}) {
-    this.log({ type: 'ryukyoku', deltas: [0, 0, 0, 0] });
+    const deltas = [0, 0, 0, 0];
+    if (this.s.saki) for (const x of SEATS) nellyRefund(this, x, deltas);
+    this.log({ type: 'ryukyoku', deltas });
     this.event({ type: 'draw' });
-    this.endKyoku({ type: 'draw', reason, abortive: true, deltas: [0, 0, 0, 0], tenpai: [], ...extra }, true);
+    this.endKyoku({ type: 'draw', reason, abortive: true, deltas, tenpai: [], ...extra }, true);
   }
 
   // by score; in a blood duel the dead go last
@@ -962,11 +1108,14 @@ export class Game {
   endKyoku(result, renchan) {
     const s = this.s;
     s.players.forEach((p, i) => { p.score += result.deltas[i]; });
+    if (s.saki) onEndKyoku(this, result);
     this.updateStreaks(result);
     s.k.pending = null;
     this.log({ type: 'end_kyoku' });
     const draw = result.type === 'draw';
     let { round, kyokuNum, honba } = s;
+    // (Saki cards: the honba Teru added stay for what comes next)
+    if (s.k.saki) honba += s.k.saki.honba;
     if (renchan) honba++;
     else {
       honba = draw ? honba + 1 : 0;
@@ -1354,7 +1503,10 @@ export class Game {
       options = { kind: 'response', tile: k.pending.tile, from: k.pending.from, ...k.pending.opts[seat] };
     }
     if (s.phase === 'coin' && this.pendingSeats().includes(seat)) options = { kind: 'coin', faces: COIN_FACES };
+    if (s.phase === 'pick' && s.saki.picks[seat] === null) options = { kind: 'pick' };
     const mine = k.hands[seat];
+    // Saki cards: the hands everybody sees (Komaki, Mihoko)
+    const shown = s.saki ? revealedSeats(this) : null;
     const drawn = k.turn === seat && k.drawn !== null ? k.drawn : null;
     return {
       seat,
@@ -1362,6 +1514,8 @@ export class Game {
       round: s.round,
       kyokuNum: s.kyokuNum,
       honba: s.honba,
+      // Saki cards: the honba Teru added this hand
+      honbaExtra: k.saki ? k.saki.honba : 0,
       kyoutaku: s.kyoutaku,
       dealer: this.dealer(),
       wallLeft: k.wall.length,
@@ -1384,7 +1538,9 @@ export class Game {
         handCount: k.hands[i].length - (k.turn === i && k.drawn !== null ? 1 : 0),
         hasDrawn: k.turn === i && k.drawn !== null,
         melds: k.melds[i],
-        discards: k.discards[i],
+        discards: s.saki ? pondView(k.discards[i], i === seat) : k.discards[i],
+        // Saki cards: a hand on view for everybody (null: hidden, or my own)
+        revealed: shown && shown.has(i) && i !== seat ? this.handOf(i) : null,
         // Washizu: the glass tiles of a rival's hand, which everybody sees
         // (never the opaque ones); null for my own hand and outside the mode
         glass: s.config.washizu && i !== seat ? this.glassOf(i) : null,
@@ -1409,6 +1565,8 @@ export class Game {
       } : null,
       // modo garito: my tricks (null outside the mode)
       cheats: this.cheatView(seat),
+      // Saki cards: my cards and everybody's pick (null outside the mode)
+      saki: sakiView(this, seat),
       events: s.events,
       config: s.config,
     };

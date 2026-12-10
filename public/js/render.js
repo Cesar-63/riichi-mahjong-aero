@@ -7,6 +7,8 @@ import {
 import { resultBloodHTML, finalBloodCell } from './blood-ui.js';
 import { climateOf } from './shared/streak.js';
 import { CHEATS } from './shared/cheats.js';
+import { SAKI_YAKU } from './shared/saki.js';
+import { resultSakiHTML, cardShort } from './saki-ui.js';
 
 // Tile art: FluffyStuff/riichi-mahjong-tiles layout in /tiles if present
 // (Front + face layered), a flat set via tiles/tileset.json, else CSS tiles.
@@ -124,21 +126,25 @@ const choice = (action, tiles) => `<button class="paper act choice" type="button
 
 export function actionsHTML(v, ui) {
   const o = v.options;
-  // the coin (blood duel) has its own sheet (blood-ui.js)
-  if (!o || o.kind === 'coin') return '';
+  // the coin (blood duel) and the Saki pick have their own sheets
+  if (!o || o.kind === 'coin' || o.kind === 'pick') return '';
   if (o.kind === 'turn') {
+    // Saki cards: the player chose to throw a tile face down (a discard
+    // that must go face down, Shiromi's extra turn, is said below)
+    if (ui.facedownMode) return `<span class="hint facedown">Elige la ficha que descartas boca abajo</span>${btn('Cancelar', '取消', { ui: 'facedownOff' }, 'pass')}`;
     if (ui.riichiMode) return `<span class="hint">Elige el descarte de riichi</span>${btn('Cancelar', '取消', { ui: 'riichiOff' }, 'pass')}`;
     if (ui.kanSelect) {
       const kans = [...o.ankan.map((t) => ({ type: 'ankan', t })), ...o.kakan.map((t) => ({ type: 'kakan', t }))];
       return kans.map((a) => choice(a, tileOfType(a.t))).join('') + btn('Cancelar', '取消', { ui: 'kanOff' }, 'pass');
     }
-    let h = '';
+    let h = o.facedownOnly ? '<span class="hint facedown">Turno extra: este descarte va boca abajo</span>' : '';
     if (o.tsumo) h += btn('Tsumo', 'ツモ', { type: 'tsumo' }, 'win');
     if (o.riichi.length) h += btn('Riichi', 'リーチ', { ui: 'riichiOn' }, 'riichi');
     const kanCount = o.ankan.length + o.kakan.length;
     if (kanCount === 1) h += btn('Kan', 'カン', o.ankan.length ? { type: 'ankan', t: o.ankan[0] } : { type: 'kakan', t: o.kakan[0] });
     else if (kanCount > 1) h += btn('Kan', 'カン', { ui: 'kanOn' });
     if (o.kyuushu) h += btn('Nueve terminales', '九種九牌', { type: 'kyuushu' });
+    if (o.facedown) h += btn('Boca abajo', '伏せ打ち', { ui: 'facedownOn' }, 'facedown');
     return h;
   }
   // response
@@ -148,8 +154,21 @@ export function actionsHTML(v, ui) {
   if (ui.ponSelect) {
     return o.pon.map((p) => choice({ type: 'pon', tiles: p }, p.map((x) => tile(x)).join(''))).join('') + btn('Cancelar', '取消', { ui: 'ponOff' }, 'pass');
   }
+  if (ui.swapSelect && o.swap) {
+    return `<span class="hint">Choe: ¿qué ficha das a cambio del viento?</span>${o.swap.map((x) => choice({ type: 'swap', give: x }, tile(x))).join('')}${btn('Cancelar', '取消', { ui: 'swapOff' }, 'pass')}`;
+  }
   let h = '';
+  // Saki cards: the extra turn just earned (optional: take it or pass)
+  if (o.extra) {
+    h += `<span class="hint extra">${esc(cardShort(o.extra.by))}: ¿tomas un turno extra?${o.extra.facedown ? ' (descartarás boca abajo)' : ''}</span>${btn('Turno extra', '追加', { type: 'extra' }, 'extra')}`;
+  }
+  // Saki cards: Sumire's ron on the previous discard, Yuu's pon of a red
+  // dragon from a pond, Choe's swap of a wind
+  if (o.ronPrev !== undefined) h += `<span class="hint">Ron al descarte anterior</span>${tile(o.ronPrev)}${btn('Ron', 'ロン', { type: 'ronPrev' }, 'win')}`;
+  if (o.ponRed) h += `${tile(o.ponRed.tile)}${btn('Pon al rojo', 'ポン', { type: 'ponRed' })}`;
+  if (o.swap) h += o.swap.length === 1 ? btn('Cambiar', '交換', { type: 'swap', give: o.swap[0] }) : btn('Cambiar', '交換', { ui: 'swapOn' });
   if (o.pon) h += o.pon.length === 1 ? btn('Pon', 'ポン', { type: 'pon', tiles: o.pon[0] }) : btn('Pon', 'ポン', { ui: 'ponOn' });
+  if (o.chi && o.chiPriority) h += '<span class="hint">Yukiko: chi a cualquiera, antes que el ron</span>';
   if (o.chi) h += o.chi.length === 1 ? btn('Chi', 'チー', { type: 'chi', tiles: o.chi[0].tiles }) : btn('Chi', 'チー', { ui: 'chiOn' });
   if (o.minkan) h += btn('Kan', 'カン', { type: 'minkan' });
   if (o.ron) h += btn('Ron', 'ロン', { type: 'ron' }, 'win');
@@ -208,7 +227,8 @@ function plaquesHTML(v, r, winners) {
     const d = r.deltas[i];
     const delta = d ? ` <b class="${d > 0 ? 'pos' : 'neg'}">${d > 0 ? '+' : '−'}${Math.abs(d)}</b>` : '';
     const kind = climateOf(p.streak);
-    return `<div class="plaque${winners.includes(i) ? ' won' : ''}${i === v.seat ? ' me' : ''}"><span class="name">${WIND_ES[p.wind]} · ${esc(p.name)}${kind ? ` <i class="tag streak ${kind}">Racha ${p.streak}</i>` : ''}</span><span class="score">${r.scores[i]}${delta}</span></div>`;
+    const card = v.saki && v.saki.picks[i].card;
+    return `<div class="plaque${winners.includes(i) ? ' won' : ''}${i === v.seat ? ' me' : ''}"><span class="name">${WIND_ES[p.wind]} · ${esc(p.name)}${kind ? ` <i class="tag streak ${kind}">Racha ${p.streak}</i>` : ''}${card ? ` <i class="tag saki">${esc(cardShort(card))}</i>` : ''}</span><span class="score">${r.scores[i]}${delta}</span></div>`;
   }).join('');
 }
 
@@ -254,7 +274,7 @@ export function resultHTML(v) {
     // (ura dora is listed even when it adds nothing)
     const shown = w.yaku.filter(([, han]) => han || w.yakuman);
     const yaku = shown.map(([k, han]) => {
-      const n = YAKU_NAMES[k] || [k, k];
+      const n = YAKU_NAMES[k] || SAKI_YAKU[k] || [k, k];
       const count = w.yakuman ? '' : ` <em>${han}</em>`;
       return `<li>${n[1]}${count} <small class="jp">${n[0]}</small></li>`;
     }).join('');
@@ -263,7 +283,7 @@ export function resultHTML(v) {
         <div class="r-round">${round} · gana ${esc(p.name)} (${WIND_ES[p.wind]})</div>
         <div class="r-hanfu">${w.yakuman ? '' : `<span>${w.han} han</span><span>${w.fu} fu</span>`}<span>${how}</span></div>
         <div class="r-points">${handValue(w).big}${honbaText(w) ? `<span class="r-honba">${honbaText(w)}</span>` : ''}</div>
-        <div class="r-sub">${extra.join(' · ')}</div>
+        <div class="r-sub">${extra.join(' · ')}</div>${resultSakiHTML(v, w)}
         ${more.map((m) => `<div class="r-sub also">También gana ${esc(v.players[m.seat].name)}: ${handValue(m).plain}${honbaText(m) ? ` ${honbaText(m)}` : ''}${m.label ? ` · ${limitName(m.label)}` : ''}</div>`).join('')}
       </div>
       ${label ? `<div class="r-streak" aria-hidden="true"></div>${label}` : ''}
@@ -349,6 +369,11 @@ export function finalHTML(v, room, back = ['Volver al lobby', '退出'], record 
       <span class="num ${f.points >= 0 ? 'pos' : 'neg'}">${fmt(f.points)}</span>${blood ? finalBloodCell(f) : ''}`).join('');
   const uma = (v.config && v.config.uma) || [20, 10, -10, -20];
   const umaText = uma.map((x) => `${x > 0 ? '+' : '−'}${Math.abs(x)}`).join('/');
+  // oka: what the four put in above the return goes to the first (none
+  // when they start with the return, as with the Saki cards)
+  const ret = (v.config && v.config.targetScore) || 30000;
+  const oka = ((ret - ((v.config && v.config.startScore) || 25000)) * 4) / 1000;
+  const okaText = `${oka ? `oka +${oka} al primero · ` : ''}retorno ${ret.toLocaleString('es')}`;
   let teams = '';
   if (v.players.every((p) => p.team)) {
     // by teams, or Tōzai by sides: each one's points summed (Tōzai: the
@@ -380,7 +405,7 @@ export function finalHTML(v, room, back = ['Volver al lobby', '退出'], record 
         <span class="th">Puesto</span><span class="th">Jugador</span><span class="th num">Puntos</span><span class="th num">Resultado</span>${blood ? '<span class="th num">Sangre</span>' : ''}
         ${rows}
       </div>
-      <p class="f-note">Uma ${umaText} · oka +20 al primero · retorno 30.000 · resultado en miles${blood ? ` · sangre: ${v.blood.rate} cc por cada 1000 (los resultados negativos se pagan en sangre)` : ''}</p>
+      <p class="f-note">Uma ${umaText} · ${okaText} · resultado en miles${blood ? ` · sangre: ${v.blood.rate} cc por cada 1000 (los resultados negativos se pagan en sangre)` : ''}</p>
     </div>
     <div class="f-actions">${record ? `<a class="paper" href="repeticion.html?partida=${esc(record)}" target="_blank" rel="noopener"><span class="es">Ver la repetición</span><span class="jp">牌譜</span></a>` : ''}<button class="paper" type="button" data-ui="lobby"><span class="es">${back[0]}</span><span class="jp">${back[1]}</span></button></div>`;
 }

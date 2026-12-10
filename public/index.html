@@ -93,6 +93,10 @@
           <span class="chalk" id="blood-label">Sangre <small>(duelo de sangre: lo que pagas se saca en cc; más de 2000 cc y te desangras)</small></span>
           <div class="chalk-opts" id="blood-opts"></div>
         </div>
+        <div class="timing-field cards-field" role="group" aria-labelledby="cards-label">
+          <span class="chalk" id="cards-label">Cartas <small>(cartas Saki: cada mano juegas con la habilidad de un personaje; se empieza con 30.000) · <a href="#cartas" id="cards-ref">ver las cartas</a></small></span>
+          <div class="chalk-opts" id="cards-opts"></div>
+        </div>
         <div class="timing-field cheats-field" role="group" aria-labelledby="cheats-label">
           <span class="chalk" id="cheats-label">Mañas <small>(solo en práctica: tú y los bots hacen trampas, y quien las ve grita "¡Te pillé!"; se juega con el muro y las fichas normales)</small></span>
           <div class="chalk-opts" id="cheats-opts"></div>
@@ -169,6 +173,7 @@
         <div id="w-wall" role="group" aria-label="Muro"></div>
         <div id="w-tiles" role="group" aria-label="Fichas"></div>
         <div id="w-blood" role="group" aria-label="Sangre"></div>
+        <div id="w-cards" role="group" aria-label="Cartas"></div>
         <div id="w-relay" role="group" aria-label="Relevo"></div>
         <div class="w-actions">
           <button id="ready" class="paper" type="button">Estoy listo</button>
@@ -207,6 +212,10 @@
       <div class="ask"></div>
       <div class="relay-flash" aria-live="polite"></div>
       <div class="tricks" role="group" aria-label="Mañas"></div>
+      <div class="saki-tray" role="group" aria-label="Cartas de la mesa"></div>
+      <div class="saki-view-slot"></div>
+      <div class="saki-slot"></div>
+      <div class="saki-flash" aria-live="polite"></div>
       <div class="oruga-slot"></div>
       <div class="actions"></div>
       <div id="dora3d" class="hidden" aria-live="polite"></div>
@@ -228,6 +237,7 @@
         <h2>Menú <span class="jp">品書き</span></h2>
         <button id="m-settings" class="paper" type="button">Configuración</button>
         <button id="m-rules" class="paper" type="button">Reglas del salón</button>
+        <button id="m-saki" class="paper hidden" type="button">Cartas Saki</button>
         <button id="m-full" class="paper" type="button">Pantalla completa</button>
         <button id="m-abandon" class="paper danger" type="button">Abandonar partida</button>
       </div>

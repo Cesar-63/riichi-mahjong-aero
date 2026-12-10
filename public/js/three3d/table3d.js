@@ -12,6 +12,7 @@ import { createHand3D } from './hand3d.js';
 import { createHallucinations } from './hallucinate.js';
 import { createBloodMachines } from './bloodmachine.js';
 import { createTableCat } from './tablecat.js';
+import { createSakiCards } from './sakicards.js';
 import { createCinema } from './cinema.js';
 import {
   createGestures, GESTURE_SECS, orugaRow, orugaTile, tsubameWall, tsubameHand, tsumikomiStack, loadedDie,
@@ -57,7 +58,7 @@ const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
 // signal (optional AbortSignal): aborting it removes the window listeners;
 // the lab also calls destroy() to free the renderer
-export function createTable3D(container, { onPick, signal } = {}) {
+export function createTable3D(container, { onPick, onSakiCard, signal } = {}) {
   const world = createWorld(container, { signal });
   const { THREE, scene, camera, renderer, RoundedBoxGeometry } = world;
   // the players at the table (characters.js); a view without characters
@@ -171,6 +172,8 @@ export function createTable3D(container, { onPick, signal } = {}) {
 
   // Blood duel: a blood drawing machine beside every duelist (bloodmachine.js)
   const machines = createBloodMachines({ scene, onTick: world.onTick, place });
+  // Saki cards: each player's card on the felt; a click opens it big (sakicards.js)
+  const sakiCards = createSakiCards({ scene, camera, renderer, onTick: world.onTick, qSeat, signal, onOpen: (abs, id) => onSakiCard && onSakiCard(abs, id) });
 
   // ------------------------------------------------------------- motion
   // Tiles travel at a steady speed along straight segments, no easing. A
@@ -1358,8 +1361,9 @@ export function createTable3D(container, { onPick, signal } = {}) {
     }
     v.players.forEach((p, abs) => {
       const r = rel(abs);
-      // the broadcast view: every hand open on the table, mine too
-      const open = broadcast && v.broadcast ? v.broadcast.hands[abs] : null;
+      // the broadcast view: every hand open on the table, mine too; Saki
+      // cards: a rival's hand that an ability shows (Komaki, Mihoko)
+      const open = (broadcast && v.broadcast ? v.broadcast.hands[abs] : null) || (r !== 0 && p.revealed) || null;
       if (open && !laid.has(abs)) {
         const kind = climateOf(p.streak);
         const lit = kind ? { aura: CLIMATES[kind].glow } : null;
@@ -1395,15 +1399,15 @@ export function createTable3D(container, { onPick, signal } = {}) {
       let row = 0;
       let x = fx(36.1);
       const visible = [];
-      for (const d of p.discards) {
+      p.discards.forEach((d, n) => {
         if (d.called) {
           if (d.riichi) sideNext = true;
-          continue;
+          return;
         }
         const side = d.riichi || sideNext;
         if (side) sideNext = false;
-        visible.push({ ...d, side });
-      }
+        visible.push({ ...d, side, n });
+      });
       const last = [...v.events].reverse().find((e) => e.type === 'discard' || e.type === 'riichi');
       visible.forEach((d) => {
         if (col === 6 && row < 2) {
@@ -1415,13 +1419,15 @@ export function createTable3D(container, { onPick, signal } = {}) {
         // (the first row starts past the far edge of the next pond's first
         // tile, so a sideways tile at the end of a row clears it)
         const z0 = fz(64) + row * (H + 0.16);
-        const target = place(r, x + width / 2, D / 2, d.side ? z0 + H - W / 2 : z0 + H / 2, d.side ? 'side' : 'up');
+        // (Saki cards: a face-down discard lies face down; the others do not
+        // even know which tile it is)
+        const target = place(r, x + width / 2, D / 2, d.side ? z0 + H - W / 2 : z0 + H / 2, d.facedown ? 'down' : d.side ? 'side' : 'up');
         x += width + 0.1;
         col++;
-        const key = `t${d.tile}`;
+        const key = d.tile === null ? `f${abs}:${d.n}` : `t${d.tile}`;
         // (a glass tile seen in the hand is already on the table: it is the one that goes)
         const leaving = !objects.has(key) || objects.get(key).flags.hand;
-        put(key, d.tile, target, { tg: d.tsumogiri, last: last && last.tile === d.tile }, leaving ? (r === 0 ? 'mine' : 'discard') : null, null, r);
+        put(key, d.tile, target, { tg: d.tsumogiri, last: !!last && d.tile !== null && last.tile === d.tile }, leaving ? (r === 0 ? 'mine' : 'discard') : null, null, r);
         // a discard lies down flat as soon as it leaves the hand (a riichi
         // discard lies down sideways), crosses over the wall and drops in
         if (!objects.has(key) && r === 0) {
@@ -2177,6 +2183,7 @@ export function createTable3D(container, { onPick, signal } = {}) {
       // (#112) what each one had lost before the hand's payment
       if (v.blood && v.phase !== 'result') bloodSeen = { key: resultKey(v), lost: v.blood.lost.slice() };
       machines.update(v, relOf);
+      sakiCards.update(v, relOf);
       // glass tiles or not: the tiles made the other way go
       if (kit.setWashizu(isWashizu(v))) {
         dropObjects();
