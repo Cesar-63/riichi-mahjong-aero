@@ -567,7 +567,8 @@ function poseAt(tile, t) {
   for (let i = 1; i < k.length; i++) {
     if (t < k[i].t) {
       const a = k[i - 1], b = k[i];
-      const u = ease((t - a.t) / (b.t - a.t));
+      const x = (t - a.t) / (b.t - a.t);
+      const u = b.ease === 'in' ? x * x : b.ease === 'out' ? 1 - (1 - x) * (1 - x) : ease(x);
       const p = a.p.clone().lerp(b.p, u);
       p.y += Math.sin(Math.PI * u) * (b.lift ?? 0);
       return { p, q: a.q.clone().slerp(b.q, u) };
@@ -582,6 +583,22 @@ function move(tile, t0, t1, ps, { lift = 0.03, sound = 'clack' } = {}) {
   tile.keys.push({ t: t1, p: ps.p.clone(), q: ps.q.clone(), lift });
   if (sound) events.push({ t: t1, kind: sound });
 }
+
+// append a key (keeps the earlier ones): for multi-step motions
+function key(tile, t, ps, easeKind) { tile.keys.push({ t, p: ps.p.clone(), q: ps.q.clone(), ease: easeKind }); tile.keys.sort((a, b) => a.t - b.t); }
+// a tile moving by itself: it rises, hangs a moment while turning, glides over and settles
+function glide(tile, t0, t1, ps, { rise = 0.05, sound = 'clack' } = {}) {
+  const from = poseAt(tile, t0), d = t1 - t0;
+  tile.keys = tile.keys.filter((k) => k.t <= t0);
+  tile.keys.push({ t: t0, p: from.p.clone(), q: from.q.clone() });
+  tile.keys.push({ t: t0 + 0.3 * d, p: from.p.clone().add(V(0, rise, 0)), q: from.q.clone().slerp(ps.q, 0.45), ease: 'out' });
+  tile.keys.push({ t: t0 + 0.78 * d, p: ps.p.clone().add(V(0, rise * 0.45, 0)), q: ps.q.clone() });
+  tile.keys.push({ t: t1, p: ps.p.clone(), q: ps.q.clone(), ease: 'in' });
+  if (sound) events.push({ t: t1, kind: sound });
+}
+const SLAM_T = 29.8; // the tsumo tile hits the table
+const auras = []; // { who, tile, t0, t1 }
+const aura = (who, tile, t0, t1) => { auras.push({ who, tile, t0, t1 }); events.push({ t: t0, kind: 'aura', who }); };
 
 // ---------------------------------------------------------------- the hand
 // Kaika (south, z+) faces -z; her tiles face +z (yaw 0). Shizuka (north) yaw π.
@@ -662,7 +679,9 @@ function buildTable() {
   // Shizuka's hand, 13 tiles standing towards her, and the tile she is about to throw
   const sHand = [];
   for (let i = 0; i < 13; i++) { const t = makeTile(i === 9 ? 'F' : 'P'); put(t, 0, pose(-handX(i) - 0.01, Y_STAND, -HAND_Z, 'stand', Math.PI)); sHand.push(t); }
-  Object.assign(script, { dead, draw3m, hand, pon, sHand, sRiver });
+  // the last tile of south stack 14 (bottom): Shizuka's draw
+  const s14 = wallTile('S', 14, false, 'P');
+  Object.assign(script, { dead, draw3m, hand, pon, sHand, sRiver, s14 });
 }
 
 // ---------------------------------------------------------------- the action
@@ -674,78 +693,198 @@ const reaches = { K: [], S: [] }; // hand IK jobs: { t0, t1, tile, pre, post }
 const reach = (who, t0, t1, tile, extra = {}) => reaches[who].push({ t0, t1, tile, pre: 0.4, post: 0.45, ...extra });
 
 function choreograph() {
-  const { dead, draw3m, hand, pon, sHand, sRiver } = script;
-  // 10.6: Shizuka throws a Hatsu (her 10th tile) to her river, row 2 col 4
+  const { dead, draw3m, hand, pon, sHand, sRiver, s14 } = script;
+  // Rules of this cut: anything taken from or turned over on the wall moves by itself, wrapped in the player's aura
+  // (Kaika blue, Shizuka pink); calls (kan) and sorting the hand are done by hand.
+
+  // 9.0: Shizuka draws (by aura) the last tile of south stack 14 to her draw slot
+  const sDraw = pose(-handX(13) - 0.01 - DRAW_GAP, Y_STAND, -HAND_Z, 'stand', Math.PI);
+  glide(s14, 9.0, 9.75, sDraw);
+  aura('S', s14, 9.0, 9.75);
+  // 10.6: she throws a Hatsu (her 10th tile) to her river, row 2 col 4 — a discard, by hand
   {
     const t = sHand[9];
     const x = -(-0.062 + 4 * (TW + GAP) + TW / 2), z = -(0.072 + (TH + GAP) + TH / 2);
     move(t, 10.6, 11.15, pose(x, Y_LIE, z, 'up', Math.PI), { lift: 0.04 });
     reach('S', 10.6, 11.15, t);
+    // and sorts: tiles 10..12 close the gap, the drawn tile goes to the end
     for (let i = 10; i < 13; i++) move(sHand[i], 11.3, 11.6, pose(-handX(i - 1) - 0.01, Y_STAND, -HAND_Z, 'stand', Math.PI), { lift: 0, sound: null });
+    move(s14, 11.35, 11.75, pose(-handX(12) - 0.01, Y_STAND, -HAND_Z, 'stand', Math.PI), { lift: 0.012 });
+    reach('S', 11.35, 11.75, s14, { pre: 0.3, post: 0.4 });
   }
   say(7.0, 10.2, 'S', 'Última mano. Vamos parejas: 25.000 cada una.');
-  // 12.9: Kaika draws the 3m
+  // 12.9: Kaika draws the 3m — by aura
   const drawPos = (n) => pose(handX(n) + DRAW_GAP, Y_STAND, HAND_Z, 'stand', 0);
-  move(draw3m, 12.9, 13.55, drawPos(10), { lift: 0.05 });
-  reach('K', 12.9, 13.55, draw3m);
+  glide(draw3m, 12.9, 13.7, drawPos(10));
+  aura('K', draw3m, 12.9, 13.7);
   say(14.0, 15.4, 'K', 'Kan.');
   call(14.0, 15.0, 'カン');
   events.push({ t: 14.0, kind: 'call' });
 
-  // 15.2: ankan of 3m → melds, left of the pon: down, up, up, down (right to left)
   const kanX = (start, j) => start - TW / 2 - j * (TW + GAP);
+  const GATHER_Z = HAND_Z - 0.058; // in front of the hand, where a call is shown before it goes to the edge
+  // closed kan: the three from the hand come forward and lie face up, the fourth joins them, then her hand
+  // pushes the four to the edge of the table, turning the two ends face down
+  const GATHER_R = Number(QS0.get('gx') ?? 0.075); // right end of the row shown in front of the hand
+  const ankan = (fromHand, extra, R, t0) => {
+    const tiles = [extra, ...fromHand]; // right to left
+    fromHand.forEach((t, k) => {
+      const j = k + 1;
+      move(t, t0 + k * 0.06, t0 + 0.42 + k * 0.06, pose(kanX(GATHER_R, j), Y_LIE, GATHER_Z, 'up', 0), { lift: 0.035, sound: k === 2 ? 'clack' : null });
+    });
+    reach('K', t0, t0 + 0.54, fromHand[1]);
+    move(extra, t0 + 0.55, t0 + 0.92, pose(kanX(GATHER_R, 0), Y_LIE, GATHER_Z, 'up', 0), { lift: 0.03 });
+    reach('K', t0 + 0.55, t0 + 0.92, extra, { pre: 0.1, post: 0.15 });
+    const p0 = t0 + 1.3; // a beat with the four face up in front of her
+    // pushed as one row: out to the right in front of the hand, then in to the edge, the ends turning over
+    tiles.forEach((t, j) => {
+      const mid = pose(kanX(R, j), Y_LIE, GATHER_Z, 'up', 0);
+      move(t, p0, p0 + 0.45, mid, { lift: 0.002, sound: null });
+      move(t, p0 + 0.5 + j * 0.03, p0 + 0.8 + j * 0.03, pose(kanX(R, j), Y_LIE, MELD_Z, j === 0 || j === 3 ? 'down' : 'up', 0), { lift: j === 0 || j === 3 ? 0.012 : 0.003, sound: j === 3 ? 'kan' : null });
+    });
+    reach('K', p0, p0 + 0.9, tiles[1], { pre: 0.15, off: V(-0.03, 0, 0.02) });
+    return p0 + 0.9;
+  };
+  // 15.2: ankan of 3m, left of the pon
   const kan1R = MELD_R - 2 * TW - TH - 0.008;
-  const k1 = [draw3m, hand[2], hand[1], hand[0]];
-  k1.forEach((t, j) => move(t, 15.2 + j * 0.07, 15.85 + j * 0.07, pose(kanX(kan1R, j), Y_LIE, MELD_Z, j === 0 || j === 3 ? 'down' : 'up', 0), { lift: 0.04, sound: j === 3 ? 'kan' : null }));
-  reach('K', 15.2, 15.85, k1[0]);
-  // close the gap: 6m 7m 9p 9p 7s 7s 7s → slots 0..6
+  const end1 = ankan([hand[2], hand[1], hand[0]], draw3m, kan1R, 15.2);
+  // sorting by hand: 6m 7m 9p 9p 7s 7s 7s close up to slots 0..6
   let rest = hand.slice(3);
-  rest.forEach((t, j) => move(t, 16.0, 16.35, pose(handX(j), Y_STAND, HAND_Z, 'stand', 0), { lift: 0, sound: null }));
-  // 16.7: new dora indicator (top of stack 13)
+  rest.forEach((t, j) => move(t, end1 + 0.05, end1 + 0.4, pose(handX(j), Y_STAND, HAND_Z, 'stand', 0), { lift: 0, sound: null }));
+  reach('K', end1 + 0.05, end1 + 0.4, rest[1], { pre: 0.25, post: 0.35 });
+  // new dora indicator and the replacement tile: by aura
   const flip = (tile, t0) => {
     const s = poseAt(tile, t0);
-    move(tile, t0, t0 + 0.5, { p: s.p, q: qPose('up', Math.PI / 2) }, { lift: 0.03, sound: 'flip' });
-    reach('K', t0, t0 + 0.5, tile, { pre: 0.35 });
+    glide(tile, t0, t0 + 0.6, { p: s.p, q: qPose('up', Math.PI / 2) }, { rise: 0.035, sound: 'flip' });
+    aura('K', tile, t0, t0 + 0.6);
   };
-  flip(dead.t13, 16.7);
-  // 17.4: replacement tile (7s, top of 16)
-  move(dead.t16, 17.45, 18.15, drawPos(7), { lift: 0.05 });
-  reach('K', 17.45, 18.15, dead.t16);
+  flip(dead.t13, 16.75);
+  glide(dead.t16, 17.5, 18.35, drawPos(7));
+  aura('K', dead.t16, 17.5, 18.35);
 
   say(19.15, 20.5, 'K', 'Kan.');
   call(19.15, 20.1, 'カン');
   events.push({ t: 19.15, kind: 'call' });
   // 20.7: ankan of 7s
   const kan2R = kanX(kan1R, 3) - TW / 2 - 0.008;
-  const k2 = [dead.t16, rest[6], rest[5], rest[4]];
-  k2.forEach((t, j) => move(t, 20.7 + j * 0.07, 21.35 + j * 0.07, pose(kanX(kan2R, j), Y_LIE, MELD_Z, j === 0 || j === 3 ? 'down' : 'up', 0), { lift: 0.04, sound: j === 3 ? 'kan' : null }));
-  reach('K', 20.7, 21.35, k2[0]);
+  ankan([rest[6], rest[5], rest[4]], dead.t16, kan2R, 20.7);
   rest = rest.slice(0, 4); // 6m 7m 9p 9p
-  flip(dead.t12, 21.9);
-  move(dead.b16, 22.6, 23.3, drawPos(4), { lift: 0.05 });
-  reach('K', 22.6, 23.3, dead.b16);
+  flip(dead.t12, 22.25);
+  glide(dead.b16, 22.85, 23.55, drawPos(4));
+  aura('K', dead.b16, 22.85, 23.55);
 
   say(23.75, 25.2, 'S', '¿Otra...?');
   say(25.5, 26.8, 'K', 'Kan.');
   call(25.5, 26.5, 'カン');
   events.push({ t: 25.5, kind: 'call' });
-  // 26.0: added kan — the red 5p goes next to the sideways tile of the pon
-  move(dead.b16, 26.0, 26.7, pose(MELD_R - TW - TH / 2, Y_LIE, MELD_Z + (TH - TW) / 2 - TW - GAP, 'up', 0, true), { lift: 0.04, sound: 'kan' });
-  reach('K', 26.0, 26.7, dead.b16);
-  flip(dead.t11, 27.1);
-  move(dead.t15, 27.8, 28.5, drawPos(4), { lift: 0.05 });
-  reach('K', 27.8, 28.5, dead.t15);
+  // 26.0: added kan — the red 5p is shown in front of the pon, then her hand slides it in next to the sideways tile
+  {
+    const fx = MELD_R - TW - TH / 2, fz = MELD_Z + (TH - TW) / 2 - TW - GAP;
+    move(dead.b16, 26.0, 26.4, pose(fx, Y_LIE, GATHER_Z - 0.01, 'up', 0, true), { lift: 0.035 });
+    reach('K', 26.0, 26.4, dead.b16);
+    move(dead.b16, 26.62, 26.95, pose(fx, Y_LIE, fz, 'up', 0, true), { lift: 0.004, sound: 'kan' });
+    reach('K', 26.62, 26.95, dead.b16, { pre: 0.2 });
+  }
+  flip(dead.t11, 27.25);
+  glide(dead.t15, 27.85, 28.6, drawPos(4));
+  aura('K', dead.t15, 27.85, 28.6);
 
-  // 29.2: tsumo — rinshan kaihou
+  // 29.2: tsumo — she lifts the 8m and slams it face up on the table; it bounces, a shock wave runs over the felt
   say(29.3, 30.6, 'K', 'Tsumo.');
+  const WIN_Z = HAND_Z - 0.004;
+  const slamP = pose(handX(4) + DRAW_GAP, Y_LIE, WIN_Z, 'up', 0);
+  {
+    const T = dead.t15, x = handX(4) + DRAW_GAP;
+    const high = { p: V(x, TT + 0.11, HAND_Z - 0.035), q: qPose('up', 0).multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), 0.35)) };
+    const higher = { p: V(x, TT + 0.125, HAND_Z - 0.03), q: qPose('up', 0).multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), 0.5)) };
+    move(T, 29.15, 29.5, high, { lift: 0, sound: null });
+    move(T, 29.5, 29.72, higher, { lift: 0, sound: null });
+    key(T, SLAM_T, slamP, 'in'); // falls, accelerating
+    key(T, SLAM_T + 0.08, { p: slamP.p.clone().add(V(0, 0.009, 0)), q: slamP.q }, 'out');
+    key(T, SLAM_T + 0.16, slamP, 'in');
+    key(T, SLAM_T + 0.2, { p: slamP.p.clone().add(V(0, 0.002, 0)), q: slamP.q }, 'out');
+    key(T, SLAM_T + 0.24, slamP, 'in');
+    events.push({ t: SLAM_T, kind: 'slam' });
+    reach('K', 29.15, SLAM_T + 0.25, T, { pre: 0.3, post: 0.5, off: V(0.02, 0.0, 0.045) }); // holds it from behind, the face stays in view
+    // the standing tiles next to it jump
+    rest.forEach((t, j) => { const s = poseAt(t, SLAM_T); move(t, SLAM_T + 0.01 + j * 0.01, SLAM_T + 0.13 + j * 0.01, { p: s.p, q: s.q }, { lift: 0.006 - j * 0.001, sound: null }); });
+  }
   say(30.8, 32.6, 'K', 'Rinshan kaihou.');
   call(30.8, 32.4, '嶺上開花');
   events.push({ t: 30.8, kind: 'win' });
-  const win = [...rest, dead.t15];
-  win.forEach((t, j) => move(t, 31.05 + j * 0.05, 31.5 + j * 0.05, pose(handX(j) + (j === 4 ? DRAW_GAP : 0), Y_LIE, HAND_Z - 0.004, 'up', 0), { lift: 0.006, sound: j === 4 ? 'reveal' : null }));
+  rest.forEach((t, j) => move(t, 31.05 + j * 0.05, 31.5 + j * 0.05, pose(handX(j), Y_LIE, WIN_Z, 'up', 0), { lift: 0.006, sound: j === 3 ? 'reveal' : null }));
   say(33.0, 35.6, 'S', 'Sankantsu, rinshan kaihou, aka dora...');
   say(35.8, 37.4, 'S', 'Mangan. 8.000.');
   void pon; void sRiver;
+}
+
+// ---------------------------------------------------------------- aura and impact effects
+const AURA_COL = { K: new THREE.Color('#3f9bff'), S: new THREE.Color('#ff6fb5') };
+const softTex = canvasTex(128, 128, (g) => {
+  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,0.75)'); gr.addColorStop(0.6, 'rgba(255,255,255,0.18)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+});
+const fxPool = [];
+function fxSprite() {
+  const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  m.userData.outlineParameters = { visible: false }; m.visible = false; m.renderOrder = 5;
+  scene.add(m); fxPool.push(m); return m;
+}
+for (let i = 0; i < 40; i++) fxSprite();
+const ringMat = (op) => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+const rings = [0, 1, 2].map((i) => {
+  const r = new THREE.Mesh(new THREE.RingGeometry(i === 2 ? 0.8 : 0.9, 1, 96), ringMat(0));
+  r.rotation.x = -Math.PI / 2; r.userData.outlineParameters = { visible: false }; r.visible = false; r.renderOrder = 4;
+  scene.add(r); return r;
+});
+const WIND = 14; // streaks of air thrown out by the tsumo
+const windRnd = rng(91), windDirs = Array.from({ length: WIND }, (_, i) => [(i / WIND) * Math.PI * 2 + windRnd() * 0.3, 0.6 + windRnd() * 0.6]);
+function updateFX(t) {
+  let n = 0;
+  const spr = () => { const m = fxPool[n++] || fxSprite(); m.visible = true; return m; };
+  for (const m of fxPool) m.visible = false;
+  // auras: a glow round the tile and a short trail behind it while it moves
+  for (const a of auras) {
+    const w = smooth(a.t0 - 0.25, a.t0, t) * (1 - smooth(a.t1, a.t1 + 0.45, t));
+    if (w <= 0) continue;
+    const col = AURA_COL[a.who];
+    const p = poseAt(a.tile, t).p;
+    const pulse = 1 + 0.12 * Math.sin(t * 18 + a.t0 * 7);
+    let m = spr(); m.position.copy(p); m.scale.setScalar(0.085 * pulse); m.material.color.copy(col); m.material.opacity = 0.85 * w;
+    m = spr(); m.position.copy(p); m.scale.setScalar(0.04); m.material.color.copy(col).lerp(new THREE.Color(1, 1, 1), 0.6); m.material.opacity = 0.6 * w;
+    if (t > a.t0 && t < a.t1 + 0.1) for (let k = 1; k <= 6; k++) {
+      m = spr(); m.position.copy(poseAt(a.tile, t - k * 0.03).p); m.scale.setScalar(0.05 * (1 - k / 8)); m.material.color.copy(col); m.material.opacity = 0.45 * w * (1 - k / 7);
+    }
+    // a soft flash on the wall where it left from
+    const f0 = smooth(a.t0 - 0.1, a.t0 + 0.05, t) * (1 - smooth(a.t0 + 0.1, a.t0 + 0.5, t));
+    if (f0 > 0) { m = spr(); m.position.copy(poseAt(a.tile, a.t0).p); m.scale.setScalar(0.06 + 0.05 * smooth(a.t0, a.t0 + 0.5, t)); m.material.color.copy(col); m.material.opacity = 0.7 * f0; }
+  }
+  // tsumo: shock rings over the felt, streaks of wind, a flash at the impact
+  const u = t - SLAM_T;
+  for (const r of rings) r.visible = false;
+  if (u >= 0 && u < 1.0) {
+    const c = poseAt(script.dead.t15, SLAM_T).p;
+    [[0.5, 0.32, 0.9], [0.75, 0.2, 0.6], [0.35, 0.12, 1.0]].forEach(([dur, rad, op], i) => {
+      const k = clamp(u / dur); if (k >= 1) return;
+      const r = rings[i]; r.visible = true;
+      r.position.set(c.x, TT + 0.002 + i * 0.001, c.z);
+      r.scale.setScalar(0.01 + rad * (1 - (1 - k) ** 3));
+      r.material.opacity = op * (1 - k) ** 1.5;
+      r.material.color.copy(i === 1 ? AURA_COL.K : new THREE.Color(1, 0.95, 0.85));
+    });
+    const fl = 1 - clamp(u / 0.18);
+    if (fl > 0) { const m = spr(); m.position.copy(c).add(V(0, 0.01, 0)); m.scale.setScalar(0.06 + 0.12 * (1 - fl)); m.material.color.set(1, 0.97, 0.9); m.material.opacity = fl; }
+    for (const [ang, sp] of windDirs) {
+      const k = clamp(u / (0.45 * sp)); if (k >= 1) continue;
+      for (let j = 0; j < 3; j++) {
+        const d = 0.02 + (0.22 * sp) * (1 - (1 - k) ** 2) - j * 0.012;
+        if (d < 0.015) continue;
+        const m = spr(); m.position.set(c.x + Math.cos(ang) * d, TT + 0.006 + 0.01 * k, c.z + Math.sin(ang) * d);
+        m.scale.setScalar(0.014 * (1 - j * 0.25)); m.material.color.set(0.85, 0.92, 1); m.material.opacity = 0.7 * (1 - k) * (1 - j * 0.3);
+      }
+    }
+  }
 }
 
 // ---------------------------------------------------------------- the notebook
@@ -1342,6 +1481,7 @@ function handTarget(who, t) {
     if (t < j.t0 - j.pre || t > j.t1 + j.post) continue;
     const at = poseAt(j.tile, clamp(t, j.t0, j.t1)).p.clone();
     at.y += 0.022;
+    if (j.off) at.add(j.off);
     const w = t < j.t0 ? smooth(j.t0 - j.pre, j.t0, t) : t > j.t1 ? 1 - smooth(j.t1, j.t1 + j.post, t) : 1;
     if (!best || w > best[1]) best = [at, w];
   }
@@ -1414,12 +1554,14 @@ const SHOTS = [
   [0, 6.5, { p: [3.7, 2.25, 3.1], at: [-0.7, 1.05, -0.4], fov: 46 }, { p: [2.9, 1.85, 2.3], at: [-0.5, 1.0, -0.1], fov: 42 }],
   [6.5, 12.6, { p: [1.6, 1.15, 0.1], at: [0, 1.0, 0], fov: 40 }, { p: [1.48, 1.12, 0.02], at: [0, 1.0, 0], fov: 38 }],
   [12.6, 15.1, { p: [-0.58, 1.58, -1.1], at: [0.02, 0.95, 0.45], fov: 32 }, { p: [-0.54, 1.54, -1.02], at: [0.02, 0.95, 0.45], fov: 30 }],
-  [15.1, 19.1, { p: [0.9, 1.22, -0.28], at: [0.08, 0.92, 0.42], fov: 42 }, { p: [0.84, 1.2, -0.22], at: [0.08, 0.92, 0.42], fov: 40 }],
+  [15.1, 17.2, { p: [0.12, 1.08, -0.08], at: [0.1, 0.74, 0.3], fov: 40 }, { p: [0.12, 1.06, -0.04], at: [0.1, 0.74, 0.3], fov: 38 }],
+  [17.2, 19.1, { p: [0.4, 1.3, -0.3], at: [0.1, 0.8, 0.36], fov: 42 }, { p: [0.37, 1.27, -0.25], at: [0.1, 0.8, 0.36], fov: 40 }],
   [19.1, 20.6, { p: [0.08, 1.12, -0.12], at: [0, 1.1, 0.62], fov: 36 }, { p: [0.08, 1.12, -0.06], at: [0, 1.1, 0.62], fov: 34 }],
   [20.6, 23.6, { p: [0.6, 1.0, -0.2], at: [0.14, 0.8, 0.32], fov: 40 }, { p: [0.58, 1.0, -0.16], at: [0.14, 0.8, 0.32], fov: 38 }],
   [23.6, 25.4, { p: [-0.06, 1.12, 0.14], at: [0, 1.08, -0.62], fov: 36 }, { p: [-0.06, 1.12, 0.08], at: [0, 1.08, -0.62], fov: 33 }],
   [25.4, 29.1, { p: [0.7, 1.05, 0.0], at: [0.16, 0.82, 0.36], fov: 42 }, { p: [0.66, 1.04, 0.03], at: [0.16, 0.82, 0.36], fov: 40 }],
-  [29.1, 32.7, { p: [0.0, 0.8, -0.06], at: [0, 0.9, 0.7], fov: 50 }, { p: [0.0, 0.79, 0.02], at: [0, 0.91, 0.7], fov: 47 }],
+  [29.1, 30.75, { p: [-0.42, 1.06, -0.02], at: [0.0, 0.79, 0.33], fov: 40 }, { p: [-0.39, 1.04, 0.01], at: [0.0, 0.78, 0.33], fov: 37 }],
+  [30.75, 32.7, { p: [0.0, 0.8, -0.06], at: [0, 0.9, 0.7], fov: 50 }, { p: [0.0, 0.79, 0.02], at: [0, 0.91, 0.7], fov: 47 }],
   [32.7, 37.6, { p: [0.06, 1.12, -0.2], at: [0.02, 0.86, 0.46], fov: 42 }, { p: [0.06, 1.1, -0.15], at: [0.02, 0.86, 0.46], fov: 40 }],
   [37.6, 45.7, { p: [-0.31, 1.2, -0.6], at: [-0.29, 0.7, -0.3], fov: 34 }, { p: [-0.31, 1.08, -0.53], at: [-0.29, 0.7, -0.3], fov: 28.5 }],
   [45.7, 47.5, { p: [0.24, 1.36, 0.06], at: [0, 1.06, -0.62], fov: 46 }, { p: [0.23, 1.35, 0.02], at: [0, 1.06, -0.62], fov: 45 }],
@@ -1434,6 +1576,8 @@ function setCamera(t) {
   camera.fov = s[2].fov + (s[3].fov - s[2].fov) * u;
   camera.updateProjectionMatrix();
   camera.lookAt(lerp3(s[2].at, s[3].at));
+  const sh = t - SLAM_T;
+  if (sh > 0 && sh < 0.35) { const a = 0.006 * (1 - sh / 0.35) ** 2; camera.position.add(V(Math.sin(sh * 97) * a, Math.sin(sh * 131 + 1) * a, 0)); camera.rotateZ(Math.sin(sh * 83) * a * 0.6); }
 }
 
 // ---------------------------------------------------------------- overlays
@@ -1478,6 +1622,7 @@ function frame(t) {
     tile.obj.quaternion.copy(s.q);
   }
   updateDust(t);
+  updateFX(t);
   drawPad(t);
   posePeople(t);
   setEyes(t);

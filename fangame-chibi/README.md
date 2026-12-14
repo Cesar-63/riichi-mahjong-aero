@@ -155,3 +155,32 @@ URL para probar):
 - `ver.mjs <glb> <out.png> [clip] [t] [bones]`: vistas de frente, 3/4 y
   perfil de un modelo, con el esqueleto si se pide.
 - `hoja.py out.jpg t1 t2 …`: hoja de contacto de `salida/fotos/`.
+
+## Fichas: aura, llamadas y tsumo
+
+Reglas de esta versión (`choreograph()` en `escena/scene.js`):
+
+- **Muro → aura, sin manos.** Robar, robar la ficha de reposición y dar
+  vuelta el indicador de dora se hacen solos: la ficha sube, se queda un
+  instante en el aire mientras gira, planea y se asienta (`glide()`). Va
+  envuelta en el aura del personaje (`aura()`): **azul para Kaika, rosada para
+  Shizuka**, con brillo, estela y un destello en el muro. Shizuka roba al
+  principio (9,0 s) para que se vea la rosada.
+- **Llamadas y ordenar → manos.**
+  - **Kan cerrado (`ankan()`):** las tres fichas de la mano salen y se
+    muestran boca arriba delante de la mano. La cuarta se junta con ellas.
+    Tras una pausa, la mano empuja la fila a la derecha y al borde de la
+    mesa, y las dos de las puntas se dan vuelta.
+  - **Kakan:** la 5p roja se muestra delante del pon y la mano la desliza a
+    su lugar.
+  - Los descartes y el ordenar la mano también se hacen con la mano.
+- **Tsumo (`SLAM_T` = 29,8 s):**
+  - La mano levanta la ficha, la sube un poco más y la golpea boca arriba.
+    La caída acelera (claves con `ease: 'in'`).
+  - La ficha rebota dos veces y las fichas vecinas saltan.
+  - Sobre el paño salen tres anillos (uno azul) y una ráfaga de viento con
+    un destello (`updateFX()`), la cámara tiembla y suena un golpe con viento
+    (`slam` en `audio.py`).
+- **Pendiente para el ron** (no está en este video): la cámara sobre la mano
+  y las fichas cayendo de a una, en fila, para presentar la mano ganadora.
+  Con `key()` y `glide()` se arma igual que el tsumo.

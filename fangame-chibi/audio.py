@@ -85,6 +85,16 @@ def clack(strength=1.0, seed=0):
     return (s * 0.5 + click * 0.35 + thump) * strength * 0.5
 
 
+def whoosh(dur=0.6, lo=300, hi=3000, gain=0.3, attack=0.12, seed=0):
+    r = np.random.default_rng(seed)
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    x = fft_filter(r.standard_normal(n), lo, hi)
+    x /= np.abs(x).max() + 1e-9
+    e = np.minimum(t / attack, 1) * np.exp(-np.maximum(t - attack, 0) / (dur * 0.35))
+    return x * e * gain
+
+
 def kan_slam():
     s = clack(1.6, 11)
     for k in range(3):
@@ -198,6 +208,14 @@ for k, e in enumerate(ev):
     elif kind == 'call':
         add(boom(55, 2.0, 0.9), t0 - 0.05)
         add(chime([880, 1320], 1.6, 0.25), t0, pan=0.2)
+    elif kind == 'aura':  # a tile lifted by the player's aura: soft shimmer, pitched by who it is
+        base = [1568, 2093, 2637] if e.get('who') == 'K' else [1760, 2217, 2960]
+        add(chime(base, 1.2, 0.07), t0, pan=0.2 if e.get('who') == 'K' else -0.2)
+        add(whoosh(0.7, 1500, 6000, 0.08, seed=k), t0, pan=0.1)
+    elif kind == 'slam':  # tsumo: the tile slammed on the felt, a gust of air
+        add(kan_slam() * 1.4, t0 - 0.005, pan=0.0)
+        add(boom(62, 1.2, 1.1), t0)
+        add(whoosh(0.9, 200, 2500, 0.45, attack=0.01, seed=k), t0)
     elif kind == 'win':
         add(boom(41, 3.5, 1.4), t0 - 0.05)
         add(chime([587.3, 740, 880, 1174.7, 1480], 4.0, 0.6), t0 + 0.05)
