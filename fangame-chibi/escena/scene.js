@@ -1027,6 +1027,54 @@ const MITTEN = {
   kaika: { start: Number(QS0.get('mk0') ?? 0.1), size: Number(QS0.get('mks') ?? 0.55), back: Number(QS0.get('mkb') ?? 0.3), paint: 'sleeve' },
   shizuka: { start: Number(QS0.get('ms0') ?? 0.2), size: Number(QS0.get('mss') ?? 0.8), back: Number(QS0.get('msb') ?? 0.12), paint: 'skin' },
 };
+// Meshy's auto-skinning gave the arm bones a lot of hair (and some body) that hangs beside the arms in the A-pose,
+// so raising an arm dragged and stretched those parts. Vertices far from the arm (shoulder to past the hand) hand their
+// arm weight over to the chest bone; the sleeve itself (within ARM_R of the bones) keeps it, with a soft edge.
+// [inner radius: below it a vertex always stays on the arm; outer radius: past it, always off the arm; hair texel test in between]
+const ARM_R = {
+  kaika: [Number(QS0.get('akr') ?? 0.04), 0.075, (r, g, b) => (r + g + b) / 3 < 85],
+  shizuka: [Number(QS0.get('asr') ?? 0.035), 0.075, (r, g, b) => { const l = (r + g + b) / 3, s = Math.max(r, g, b) - Math.min(r, g, b); return l > 165 && l < 234 && s < 30; }],
+};
+function fixArmWeights(mesh, cfg) {
+  if (!cfg || QS0.get('armfix') === 'off') return 0;
+  const [R, R2, isHair] = cfg;
+  const texel = texelReader(mesh.material.map.image), uvA = mesh.geometry.attributes.uv;
+  const g = mesh.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+  const bones = mesh.skeleton.bones, B = (n) => bones.findIndex((b) => b.name === n);
+  const bp = (i) => new THREE.Vector3().setFromMatrixPosition(mesh.skeleton.boneInverses[i].clone().invert());
+  const chest = B('Spine');
+  const seg = (v, a, b) => { const ab = b.clone().sub(a); const t = clamp(v.clone().sub(a).dot(ab) / ab.lengthSq()); return v.distanceTo(a.clone().addScaledVector(ab, t)); };
+  const sides = ['Left', 'Right'].map((side) => {
+    const ids = ['Shoulder', 'Arm', 'ForeArm', 'Hand'].map((n) => B(side + n));
+    const A = bp(B(side + 'Arm')), E = bp(B(side + 'ForeArm')), H = bp(B(side + 'Hand'));
+    const T = H.clone().addScaledVector(H.clone().sub(E).normalize(), 0.09); // past the hand: the hand itself
+    return { ids, A, E, H, T };
+  });
+  const v = new THREE.Vector3(); let changed = 0;
+  for (let i = 0; i < pos.count; i++) {
+    const inf = new Map();
+    for (let k = 0; k < 4; k++) { const b = si.getComponent(i, k), w = sw.getComponent(i, k); if (w > 0) inf.set(b, (inf.get(b) || 0) + w); }
+    v.fromBufferAttribute(pos, i);
+    let moved = false;
+    for (const sd of sides) {
+      let wa = 0; for (const id of sd.ids) wa += inf.get(id) || 0;
+      if (wa <= 0) continue;
+      const d = Math.min(seg(v, sd.A, sd.E), seg(v, sd.E, sd.H), seg(v, sd.H, sd.T));
+      let keep = 1 - clamp((d - R2) / 0.015);
+      if (d > R && keep > 0 && isHair(...texel(uvA.getX(i), uvA.getY(i)))) keep = 1 - clamp((d - R) / 0.01);
+      if (keep >= 1) continue;
+      for (const id of sd.ids) { const w = inf.get(id); if (w) { inf.set(id, w * keep); inf.set(chest, (inf.get(chest) || 0) + w * (1 - keep)); } }
+      moved = true;
+    }
+    if (!moved) continue;
+    const top = [...inf.entries()].filter((e) => e[1] > 1e-4).sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const sum = top.reduce((a, e) => a + e[1], 0);
+    for (let k = 0; k < 4; k++) { si.setComponent(i, k, top[k] ? top[k][0] : 0); sw.setComponent(i, k, top[k] ? top[k][1] / sum : 0); }
+    changed++;
+  }
+  si.needsUpdate = true; sw.needsUpdate = true;
+  return changed;
+}
 function texelReader(img) {
   const N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N;
   const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, N, N);
@@ -1162,6 +1210,7 @@ async function loadPerson(id, url, { seat, yaw, clip, rest }) {
     const faceSkin = (r, g, b) => r > 140 && r - b > 22 && r >= g && g >= b - 10;
     for (const m of skinned) {
       console.log(id, 'outline jaw verts', softenJaw(m, JAW[id]));
+      console.log(id, 'arm weight fix verts', fixArmWeights(m, ARM_R[id]));
       console.log(id, 'mitten verts', mittenHands(m, MITTEN[id]));
       const faded = outlineWeights(m, faceSkin);
       console.log(id, 'outline faded verts', faded);

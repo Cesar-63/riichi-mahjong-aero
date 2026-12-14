@@ -98,6 +98,17 @@ mitones al cargar:
 - `?mitten=off` lo apaga. `node manos.mjs <t> x` y
   `python3 manos_hoja.py out.jpg` sacan primeros planos de las cuatro manos.
 
+**Pelo pegado a los brazos.** El esqueleto automático de Meshy le dio a los
+huesos del brazo mucho pelo que cuelga junto a los brazos en la pose en A.
+Al levantarlos, el pelo se estiraba sobre las mangas. `fixArmWeights()` pasa
+esa influencia a la columna (`Spine`) según dos criterios:
+- Vértices a más de 7,5 cm del brazo: siempre.
+- Entre 3,5 y 4 cm y los 7,5 cm (`ARM_R`): solo si la textura es pelo.
+
+No se puede separar más cerca del brazo: pelo y manga son una sola malla
+soldada, y aparecen triángulos estirados entre el hombro y el brazo. Quedan
+algunos hilos finos al subir los brazos. `?armfix=off` lo apaga.
+
 Revisarlo siempre en primer plano: en los cuadros a 1280 px los dedos se ven
 poco y es fácil pasarlos por alto.
 
