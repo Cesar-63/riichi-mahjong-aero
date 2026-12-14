@@ -1,0 +1,7 @@
+salida/
+vendor/
+caras/
+meshy/*.glb
+meshy/gestos/
+.*_run.mjs
+.uv_run.mjs
