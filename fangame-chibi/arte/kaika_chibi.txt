@@ -1,0 +1,9 @@
+Redraw the character in the reference image as a cute SD / chibi figure for a 3D game model, same character design and same colors.
+
+Character sheet for 3D modeling: a single full-body FRONT view, standing straight in a relaxed A-pose (arms held clearly away from the body, angled down about 40 degrees), feet slightly apart, looking straight at the viewer. Centered, whole body visible with margin, plain pure white background, no shadow, no text, no props, symmetrical even lighting.
+
+Style: super-deformed chibi, about 2.5 heads tall: a big round head, big expressive eyes, tiny nose, small soft mouth, short stubby arms and legs, simple chunky shapes, flat colors with very simple cel shading and clean thick outlines, like a vinyl figure or a chibi mascot. Minimal fine detail.
+
+Hands: NO fingers. The oversized cardigan sleeves are long and completely cover both hands (moe-sode); the sleeve ends are rounded soft cuffs with no hand visible.
+
+Character: Kaika Minegishi, shy and gentle. Glossy black shoulder-length hair with soft bangs, one thick low braid resting over her left shoulder (viewer's right), a small white five-petal flower hairpin above her right ear (viewer's left). Big warm amber eyes, a soft slightly embarrassed smile, light blush. Oversized cream knit cardigan, white collar, burgundy necktie, grey-and-navy plaid pleated skirt, black knee socks, brown loafers.
