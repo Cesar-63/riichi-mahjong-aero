@@ -8,9 +8,9 @@ from scipy import ndimage
 N = 2048
 # Per character: screen-space eye ellipses (cx, cy, rx, ry) in the 1280x720 probe render,
 # the y (relative, -1..1) of the closed lid line, lash colour.
-EYES = {
-    'kaika':   dict(eyes=[(428, 362, 112, 90), (950, 352, 118, 92)], lid=0.22, lash=(52, 30, 28), smile=False),
-    'shizuka': dict(eyes=[(460, 412, 128, 76), (888, 412, 126, 76)], lid=0.12, lw=5.0, lash=(44, 40, 58), smile=False),
+EYES = {  # chibi faces, probe: FY=0.15 DIST=0.85 FOV=22 node uvprobe.mjs
+    'kaika':   dict(eyes=[(385, 488, 162, 130), (925, 492, 162, 130)], lid=0.25, lw=6.0, lash=(52, 30, 28), smile=False),
+    'shizuka': dict(eyes=[(318, 497, 142, 108), (937, 500, 138, 108)], lid=0.15, lw=6.0, lash=(44, 40, 58), smile=False, texclean=40),
 }
 
 def decode(c):
@@ -39,7 +39,7 @@ def paint(c, mode):
         m = np.zeros((N, N), bool); m[ty[inside], tx[inside]] = True
         lab, n = ndimage.label(ndimage.binary_dilation(m, iterations=4))
         sizes = ndimage.sum(m, lab, range(1, n + 1))
-        keep_labels = [i + 1 for i, s in enumerate(sizes) if s > 0.12 * sizes.max()]
+        keep_labels = [i + 1 for i, s in enumerate(sizes) if s > cfg.get('keep', 0.12) * sizes.max()]
         texcol = tex[ty, tx]
         lum = texcol.mean(-1)
         # skin: texels sampled by a ring below/around the eye, bright and not too saturated
@@ -64,7 +64,7 @@ def paint(c, mode):
         else:  # 'smile': ^ ^ arcs
             arc = cfg['lid'] - 0.55 * (1 - nx ** 2)
             d = (ny - arc) * ry
-            lash = np.clip(1 - (np.abs(d) - 3.5) / 2.5, 0, 1) * (np.abs(nx) < 0.85)
+            lash = np.clip(1 - (np.abs(d) - cfg.get('lw', 3.5)) / 2.5, 0, 1) * (np.abs(nx) < 0.85)
             col = skin[None, None, :] * (1 - lash[..., None]) + np.array(cfg['lash'])[None, None, :] * lash[..., None]
         # feather the edge into the original texture
         a = np.clip((1 - r) / 0.12, 0, 1)
@@ -78,11 +78,29 @@ def paint(c, mode):
     out = tex.copy()
     out[touched] = acc[touched] / wsum[touched][:, None]
     # leftover iris/eye-white texels next to the painted area (not seen by the probe): bluish or greenish -> skin
-    near = ndimage.binary_dilation(touched, iterations=8) & ~touched
+    near = ndimage.binary_dilation(touched, iterations=14) & ~touched
     r_, g_, b_ = tex[..., 0], tex[..., 1], tex[..., 2]
-    odd = near & ((b_ > r_ + 4) | (g_ > r_ + 8))
+    # bluish/greenish (iris) or white, unsaturated (eye white) texels
+    odd = near & ((b_ > r_ + 4) | (g_ > r_ + 8) | ((tex.mean(-1) > 215) & (b_ > r_ - 12)))
     out[odd] = skin_all
     print('cleaned', int(odd.sum()))
+    # texture-space cleanup around each iris island: leftover eye white and eye outline -> skin (keeps the new lid line)
+    if cfg.get('texclean') and mode == 'closed':
+        iris = (tex[..., 2] > tex[..., 0] + 40) & (tex[..., 2] > 120)
+        lab, n = ndimage.label(ndimage.binary_dilation(iris, iterations=3))
+        sizes = ndimage.sum(iris, lab, range(1, n + 1))
+        lash = np.array(cfg['lash'], float)
+        newline = touched & (np.abs(out - lash).sum(-1) < 120)
+        for i in np.nonzero(sizes > 300)[0]:
+            ys, xs = np.nonzero(lab == i + 1)
+            pad = cfg['texclean']
+            y0, y1, x0, x1 = max(ys.min() - pad, 0), ys.max() + pad, max(xs.min() - pad, 0), xs.max() + pad
+            reg = out[y0:y1, x0:x1]; org = tex[y0:y1, x0:x1]
+            lum = org.mean(-1); sat = org.max(-1) - org.min(-1)
+            eye = ((org[..., 2] > org[..., 0] + 4) | ((lum > 215) & (sat < 30)) | ((lum < 120) & (org[..., 2] >= org[..., 0] - 10)))
+            eye &= ~newline[y0:y1, x0:x1]
+            reg[eye] = skin_all
+            print('texclean', i, int(eye.sum()))
     # fill texel holes inside the touched area (screen undersampling) from neighbours
     hole = ndimage.binary_closing(touched, iterations=3) & ~touched
     if hole.any():

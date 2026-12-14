@@ -9,6 +9,12 @@ import { OutlineEffect } from 'three/addons/effects/OutlineEffect.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const LENGTH = 60;
+const QS0 = new URLSearchParams(location.search);
+// Chibi (SD) characters: rigged 1.05 m tall, drawn at CHIBI_SCALE, on raised chairs with a cushion, pulled in toward the table.
+const CHIBI_SCALE = Number(QS0.get('cs') ?? 1.35);
+const SEAT_UP = Number(QS0.get('seat') ?? 0.5); // wooden seat height of the two used chairs
+const CUSHION = 0.07;
+const SEAT_Z = Number(QS0.get('sz') ?? 0.6);
 const W = 1280, HGT = 720;
 
 // ---------------------------------------------------------------- helpers
@@ -359,13 +365,21 @@ function desk() {
   for (const [x, z] of [[-0.27, -0.19], [0.27, -0.19], [-0.27, 0.19], [0.27, 0.19]]) g.add(box(0.025, 0.69, 0.025, metalMat, x, 0.345, z));
   return g;
 }
-function chair() {
+function chair(seat = 0.44, cushion = null) {
+  // seat: height of the wooden seat; cushion: [colour, thickness] of a flat cushion on it
   const g = new THREE.Group();
-  g.add(box(0.4, 0.02, 0.38, toon('#c79b67'), 0, 0.44, 0));
-  g.add(box(0.38, 0.22, 0.015, toon('#c79b67'), 0, 0.74, 0.19));
+  const up = seat - 0.44;
+  g.add(box(0.4, 0.02, 0.38, toon('#c79b67'), 0, seat, 0));
+  g.add(box(0.38, 0.22, 0.015, toon('#c79b67'), 0, 0.74 + up, 0.19));
   for (const x of [-0.18, 0.18]) {
-    g.add(box(0.022, 0.44, 0.022, metalMat, x, 0.22, -0.17));
-    g.add(box(0.022, 0.86, 0.022, metalMat, x, 0.43, 0.18));
+    g.add(box(0.022, seat, 0.022, metalMat, x, seat / 2, -0.17));
+    g.add(box(0.022, 0.86 + up, 0.022, metalMat, x, (0.86 + up) / 2, 0.18));
+  }
+  if (cushion) {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, cushion[1], 24), toon(cushion[0]));
+    c.scale.z = 0.95; c.position.y = seat + 0.01 + cushion[1] / 2;
+    c.castShadow = c.receiveShadow = true;
+    g.add(c);
   }
   return g;
 }
@@ -488,9 +502,9 @@ const TT = 0.7; // felt height
   for (const [x, z] of [[-0.38, -0.38], [0.38, -0.38], [-0.38, 0.38], [0.38, 0.38]]) g.add(box(0.05, TT - 0.06, 0.05, darkWood, x, (TT - 0.06) / 2, z));
   room.add(g);
   // the four chairs: two taken, two empty and pushed a bit aside
-  const seats = [[0, 0.67, 0], [0, -0.67, Math.PI], [0.8, 0.05, Math.PI / 2 - 0.25], [-0.78, -0.08, -Math.PI / 2 + 0.18]];
-  for (const [x, z, a] of seats) {
-    const c = chair();
+  const seats = [[0, SEAT_Z + 0.03, 0, '#d98a8a'], [0, -SEAT_Z - 0.03, Math.PI, '#7f93c9'], [0.8, 0.05, Math.PI / 2 - 0.25], [-0.78, -0.08, -Math.PI / 2 + 0.18]];
+  for (const [x, z, a, cush] of seats) {
+    const c = cush ? chair(SEAT_UP, [cush, CUSHION]) : chair();
     c.position.set(x, 0, z);
     c.rotation.y = a;
     room.add(c);
@@ -751,7 +765,7 @@ const padBase = box(pad.w + 0.008, 0.005, pad.h + 0.008, toon('#3a3550'), 0, 0, 
 padBase.rotation.y = 0.12 + Math.PI;
 padBase.position.set(-0.29, TT + 0.0028, -0.3);
 scene.add(padBase);
-const pen = box(0.0075, 0.0075, 0.13, toon('#c9d6e8'), 0, 0, 0);
+const pen = box(0.009, 0.009, 0.16, toon('#c9d6e8'), 0, 0, 0);
 pen.userData.outlineParameters = { thickness: 0.002 };
 scene.add(pen);
 // written entries: [text, x, y, t0 (when the pen starts), dur]
@@ -816,7 +830,7 @@ say(44.9, 47.0, 'S', '...¿Cero? ¿Otra vez cero?');
 say(47.6, 51.2, 'K', 'Perdón... es la costumbre.');
 say(52.6, 56.2, 'S', 'Otra partida. Y esta vez, en serio.');
 
-const QS0 = new URLSearchParams(location.search);
+
 // ---------------------------------------------------------------- eyes
 // blinks every 2.6..5 s (deterministic), plus held expressions
 const BLINK_LEN = 0.13;
@@ -839,19 +853,19 @@ function eyeMode(id, t) {
 // ---------------------------------------------------------------- characters
 const loader = new GLTFLoader();
 const GESTURE_FILES = {
-  kaika: { rascar: ['modelos/kaika_rascar.glb', /^(Spine|neck|Head)/], aplaudir: 'modelos/kaika_clap.glb' },
-  shizuka: { lentes: 'modelos/shizuka_lentes.glb', cabeza: 'modelos/shizuka_headlean.glb' },
+  kaika: { rascar: ['modelos/kaika_rascar.glb', /^(Spine|neck|Head)/] },
+  shizuka: { lentes: 'modelos/shizuka_lentes.glb' },
 };
 // [t0, t1, gesture, clip time at t0 (or a function of the time since t0), speed, fade in, fade out]
 const scratch = (u) => (u < 0.8 ? 1.3 + u * 1.1 : 2.18 + 0.3 * (0.5 - 0.5 * Math.cos((Math.min(u, 2.6) - 0.8) * 8)));
 const GESTURES = {
   kaika: [
     [47.9, 51.1, 'rascar', scratch, 1, 0.5, 0.7],
-    [55.0, 58.9, 'aplaudir', 0.1, 0.85, 0.4, 0.6],
+    [55.0, 58.9, 'Sitting_Clap', 0.1, 0.85, 0.4, 0.6],
   ],
   shizuka: [
     [23.5, 25.45, 'lentes', 0.15, 1.0, 0.3, 0.45],
-    [45.6, 47.7, 'cabeza', 0.6, 1.45, 0.4, 0.5],
+    [45.6, 47.45, 'Sit_Hands_on_Head_Lean_Back', 0.6, 1.45, 0.4, 0.6],
     [52.35, 60.5, 'Sit_on_Chair_Arms_Crossed', 1.2, 0.5, 0.9, 0.5],
   ],
 };
@@ -974,7 +988,7 @@ const JAW = {
   shizuka: { mouth: 0.03, chin: -0.01, widen: 0.3, lift: 0.18 },
 };
 function softenJaw(mesh, cfg) {
-  if (!cfg || QS0.get('jaw') === 'old') return 0;
+  if (!cfg || QS0.get('jaw') !== 'on') return 0; // the chibi faces need no jaw fix
   const g = mesh.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
   const bones = mesh.skeleton.bones, hi = bones.findIndex((b) => b.name === 'Head'), fi = bones.findIndex((b) => b.name === 'headfront');
   const bp = (i) => new THREE.Vector3().setFromMatrixPosition(mesh.skeleton.boneInverses[i].clone().invert());
@@ -1057,6 +1071,7 @@ async function loadPerson(id, url, { seat, yaw, clip, rest }) {
   const holder = new THREE.Group();
   holder.add(root);
   holder.rotation.y = yaw;
+  holder.scale.setScalar(CHIBI_SCALE);
   scene.add(holder);
   const mixer = new THREE.AnimationMixer(root);
   const clips = Object.fromEntries(gltf.animations.map((c) => [c.name, c]));
@@ -1098,7 +1113,7 @@ async function loadPerson(id, url, { seat, yaw, clip, rest }) {
   mixer.setTime(2.2);
   holder.updateMatrixWorld(true);
   const hips = holder.worldToLocal(bones.Hips.getWorldPosition(V(0, 0, 0)));
-  holder.position.copy(seat).sub(hips.applyAxisAngle(V(0, 1, 0), yaw));
+  holder.position.copy(seat).sub(hips.multiplyScalar(CHIBI_SCALE).applyAxisAngle(V(0, 1, 0), yaw));
   people[id] = p;
   return p;
 }
@@ -1107,7 +1122,7 @@ const HAND_ROLL = 1.4;
 const QS = new URLSearchParams(location.search);
 let WRITE_ROLL = Number(QS.get('sroll') ?? 1.6);
 let WRITE_FLEX = Number(QS.get('flex') ?? -1.1);
-let WRITE_OFF = (QS.get('off') ?? '0.03,0.03,-0.07').split(',').map(Number);
+let WRITE_OFF = (QS.get('off') ?? '-0.04,0.06,-0.1').split(',').map(Number);
 // analytic two-bone IK with a pole (the elbow goes down, out and back)
 const _a = V(0, 0, 0), _b = V(0, 0, 0), _c = V(0, 0, 0);
 function aimBone(bone, from, to) {
@@ -1221,6 +1236,15 @@ function posePeople(t) {
       const w = r ? r[1] : 0;
       ikArm(S, 'Right', r ? S.rest.Right.clone().lerp(r[0], w) : S.rest.Right, 1 - gs);
     }
+    // chibi arms: the clip cannot bring her hand to her face, so the glasses push is IK to the bridge
+    const gl = smooth(23.55, 23.95, t) * (1 - smooth(25.0, 25.45, t));
+    if (gl > 0) {
+      const H = S.bones.Head.getWorldPosition(V(0, 0, 0)), F = S.bones.headfront.getWorldPosition(V(0, 0, 0));
+      const fwd = F.clone().sub(H); fwd.y = 0; fwd.normalize();
+      const push = smooth(24.15, 24.5, t) * 0.03; // up the nose
+      const tgt = F.clone().add(V(0, Number(QS.get('gy') ?? 0.07) + push, 0)).addScaledVector(fwd, Number(QS.get('gf') ?? 0.05));
+      ikArm(S, 'Right', tgt, gl, Number(QS.get('groll') ?? 0.4), Number(QS.get('gflex') ?? 0.6));
+    }
     // pen follows her right hand while writing
     const hand = S.bones.RightHand;
     const wpen = smooth(37.9, 38.3, t) * (1 - smooth(45.2, 45.6, t));
@@ -1228,7 +1252,7 @@ function posePeople(t) {
       const tp = tip ? padPoint(tip[0], tip[1], 0.0) : padPoint(330, 480, 0.012);
       hand.getWorldPosition(_a);
       const dir = _a.clone().sub(tp).normalize().add(V(0, 0.5, 0)).normalize();
-      pen.position.copy(tp).addScaledVector(dir, 0.064);
+      pen.position.copy(tp).addScaledVector(dir, 0.08);
       pen.lookAt(tp);
     } else restPen();
   } else restPen();
@@ -1238,19 +1262,19 @@ function posePeople(t) {
 // [t0, t1, from {p, at, fov}, to]
 const SHOTS = [
   [0, 6.5, { p: [3.7, 2.25, 3.1], at: [-0.7, 1.05, -0.4], fov: 46 }, { p: [2.9, 1.85, 2.3], at: [-0.5, 1.0, -0.1], fov: 42 }],
-  [6.5, 12.6, { p: [1.45, 1.05, 0.1], at: [0, 0.95, 0], fov: 40 }, { p: [1.32, 1.02, 0.02], at: [0, 0.95, 0], fov: 38 }],
-  [12.6, 15.1, { p: [-0.32, 1.34, -1.12], at: [0.02, 0.92, 0.5], fov: 33 }, { p: [-0.28, 1.3, -1.02], at: [0.02, 0.92, 0.5], fov: 31 }],
-  [15.1, 19.1, { p: [0.62, 1.04, -0.12], at: [0.1, 0.84, 0.42], fov: 42 }, { p: [0.58, 1.02, -0.08], at: [0.1, 0.84, 0.42], fov: 40 }],
-  [19.1, 20.6, { p: [0.08, 1.05, 0.0], at: [0, 0.98, 0.62], fov: 34 }, { p: [0.08, 1.05, 0.06], at: [0, 0.98, 0.62], fov: 32 }],
-  [20.6, 23.6, { p: [0.5, 0.9, -0.12], at: [0.16, 0.74, 0.3], fov: 36 }, { p: [0.48, 0.9, -0.08], at: [0.16, 0.74, 0.3], fov: 34 }],
-  [23.6, 25.4, { p: [-0.06, 1.1, -0.0], at: [0, 1.03, -0.62], fov: 34 }, { p: [-0.06, 1.1, -0.06], at: [0, 1.03, -0.62], fov: 31 }],
-  [25.4, 29.1, { p: [0.6, 0.95, 0.12], at: [0.18, 0.78, 0.36], fov: 40 }, { p: [0.56, 0.94, 0.15], at: [0.18, 0.78, 0.36], fov: 38 }],
+  [6.5, 12.6, { p: [1.6, 1.15, 0.1], at: [0, 1.0, 0], fov: 40 }, { p: [1.48, 1.12, 0.02], at: [0, 1.0, 0], fov: 38 }],
+  [12.6, 15.1, { p: [-0.58, 1.58, -1.1], at: [0.02, 0.95, 0.45], fov: 32 }, { p: [-0.54, 1.54, -1.02], at: [0.02, 0.95, 0.45], fov: 30 }],
+  [15.1, 19.1, { p: [0.9, 1.22, -0.28], at: [0.08, 0.92, 0.42], fov: 42 }, { p: [0.84, 1.2, -0.22], at: [0.08, 0.92, 0.42], fov: 40 }],
+  [19.1, 20.6, { p: [0.08, 1.12, -0.12], at: [0, 1.1, 0.62], fov: 36 }, { p: [0.08, 1.12, -0.06], at: [0, 1.1, 0.62], fov: 34 }],
+  [20.6, 23.6, { p: [0.6, 1.0, -0.2], at: [0.14, 0.8, 0.32], fov: 40 }, { p: [0.58, 1.0, -0.16], at: [0.14, 0.8, 0.32], fov: 38 }],
+  [23.6, 25.4, { p: [-0.06, 1.12, 0.14], at: [0, 1.08, -0.62], fov: 36 }, { p: [-0.06, 1.12, 0.08], at: [0, 1.08, -0.62], fov: 33 }],
+  [25.4, 29.1, { p: [0.7, 1.05, 0.0], at: [0.16, 0.82, 0.36], fov: 42 }, { p: [0.66, 1.04, 0.03], at: [0.16, 0.82, 0.36], fov: 40 }],
   [29.1, 32.7, { p: [0.0, 0.8, -0.06], at: [0, 0.9, 0.7], fov: 50 }, { p: [0.0, 0.79, 0.02], at: [0, 0.91, 0.7], fov: 47 }],
-  [32.7, 37.6, { p: [0.12, 1.22, 0.58], at: [0.12, 0.7, 0.31], fov: 34 }, { p: [0.15, 1.19, 0.56], at: [0.13, 0.7, 0.31], fov: 32 }],
+  [32.7, 37.6, { p: [0.06, 1.12, -0.2], at: [0.02, 0.86, 0.46], fov: 42 }, { p: [0.06, 1.1, -0.15], at: [0.02, 0.86, 0.46], fov: 40 }],
   [37.6, 45.7, { p: [-0.31, 1.2, -0.6], at: [-0.29, 0.7, -0.3], fov: 34 }, { p: [-0.31, 1.08, -0.53], at: [-0.29, 0.7, -0.3], fov: 28.5 }],
-  [45.7, 47.5, { p: [0.12, 1.2, 0.3], at: [0, 1.08, -0.62], fov: 44 }, { p: [0.12, 1.19, 0.25], at: [0, 1.08, -0.62], fov: 43 }],
-  [47.5, 52.2, { p: [-0.12, 1.14, -0.2], at: [0, 1.04, 0.62], fov: 44 }, { p: [-0.1, 1.13, -0.13], at: [0, 1.04, 0.62], fov: 41 }],
-  [52.2, 60, { p: [3.3, 1.45, -1.45], at: [-1, 1.15, 0.3], fov: 42 }, { p: [3.9, 1.7, -1.9], at: [-1, 1.2, 0.3], fov: 44 }],
+  [45.7, 47.5, { p: [0.24, 1.36, 0.06], at: [0, 1.06, -0.62], fov: 46 }, { p: [0.23, 1.35, 0.02], at: [0, 1.06, -0.62], fov: 45 }],
+  [47.5, 52.2, { p: [-0.12, 1.16, -0.24], at: [0, 1.08, 0.62], fov: 44 }, { p: [-0.1, 1.15, -0.17], at: [0, 1.08, 0.62], fov: 41 }],
+  [52.2, 60, { p: [1.85, 1.3, -0.9], at: [-0.4, 0.98, 0.3], fov: 40 }, { p: [3.7, 1.65, -1.8], at: [-1, 1.15, 0.3], fov: 44 }],
 ];
 function setCamera(t) {
   const s = SHOTS.find((x) => t >= x[0] && t < x[1]) || SHOTS[SHOTS.length - 1];
@@ -1322,10 +1346,11 @@ async function start() {
   await loadFaces(kinds);
   buildTable();
   choreograph();
-  await loadPerson('kaika', 'modelos/kaika.glb', { seat: V(0, 0.53, 0.64), yaw: Math.PI, clip: 'Chair_Sit_Idle_F',
-    rest: { Right: V(0.1, TT + 0.04, 0.41), Left: V(-0.12, TT + 0.04, 0.41) } });
-  await loadPerson('shizuka', 'modelos/shizuka.glb', { seat: V(0, 0.55, -0.64), yaw: 0, clip: 'Chair_Sit_Idle_F',
-    rest: { Right: V(-0.11, TT + 0.04, -0.41), Left: V(0.12, TT + 0.04, -0.41) } });
+  const HIP_Y = SEAT_UP + 0.01 + CUSHION + Number(QS0.get('hip') ?? 0.07);
+  await loadPerson('kaika', 'modelos/kaika.glb', { seat: V(0, HIP_Y, SEAT_Z), yaw: Math.PI, clip: 'Chair_Sit_Idle_F',
+    rest: { Right: V(0.08, TT + 0.035, 0.42), Left: V(-0.1, TT + 0.035, 0.42) } });
+  await loadPerson('shizuka', 'modelos/shizuka.glb', { seat: V(0, HIP_Y, -SEAT_Z), yaw: 0, clip: 'Chair_Sit_Idle_F',
+    rest: { Right: V(-0.09, TT + 0.035, -0.42), Left: V(0.1, TT + 0.035, -0.42) } });
   const p = new URLSearchParams(location.search);
   if (p.has('t')) frame(Number(p.get('t')));
   window.cine = { length: LENGTH, frame, forceEyes: (f) => { eyesForce = f; }, forceGesture: (f) => { gestureForce = f; }, renderOnly: () => effect.render(scene, camera), events, lines: LINES, people, THREE, scene, renderer, camera };

@@ -1,0 +1,47 @@
+<!doctype html><meta charset="utf-8"><body style="margin:0;background:#fff">
+<script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/jsm/"}}</script>
+<script type="module">
+// Model viewer for checks: ?m=<glb>&clip=<name>&t=<time>&bones=1 → window.shots() renders front, 3/4, side
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const q = new URLSearchParams(location.search);
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+r.setSize(1200, 600); r.outputColorSpace = THREE.SRGBColorSpace; document.body.appendChild(r.domElement);
+r.setClearColor('#ffffff'); r.autoClear = false;
+const scene = new THREE.Scene();
+scene.add(new THREE.HemisphereLight('#fff', '#888', 2.5));
+const g = await new GLTFLoader().loadAsync(q.get('m'));
+scene.add(g.scene);
+g.scene.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; const m = o.material; o.material = new THREE.MeshBasicMaterial({ map: m.map, color: m.map ? 0xffffff : m.color, skinning: true }); } });
+const clipName = q.get('clip');
+if (g.animations.length) {
+  const mixer = new THREE.AnimationMixer(g.scene);
+  const c = g.animations.find((a) => a.name === clipName) || (clipName ? null : null);
+  if (c) { mixer.clipAction(c).play(); mixer.setTime(Number(q.get('t') || 0)); }
+}
+g.scene.updateMatrixWorld(true);
+const bones = []; g.scene.traverse((o) => { if (o.isBone) bones.push(o); });
+if (q.get('bones')) {
+  const helper = new THREE.SkeletonHelper(g.scene); helper.material.depthTest = false; helper.material.linewidth = 2; scene.add(helper);
+  for (const b of bones) {
+    const s = new THREE.Mesh(new THREE.SphereGeometry(0.012), new THREE.MeshBasicMaterial({ color: /Head|Hips/.test(b.name) ? 0xff0000 : 0x0080ff, depthTest: false }));
+    s.renderOrder = 9; b.getWorldPosition(s.position); scene.add(s);
+  }
+}
+const box = new THREE.Box3().setFromObject(g.scene, true);
+const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -10, 10);
+const h = size.y * 0.55;
+window.info = { size: size.toArray(), min: box.min.toArray(), bones: bones.map((b) => [b.name, b.getWorldPosition(new THREE.Vector3()).toArray().map((x) => +x.toFixed(3))]), clips: g.animations.map((a) => [a.name, a.duration]) };
+window.shots = () => {
+  r.clear();
+  const views = [0, Math.PI / 4, Math.PI / 2];
+  views.forEach((a, i) => {
+    cam.left = -h * 0.666; cam.right = h * 0.666; cam.top = h; cam.bottom = -h; cam.updateProjectionMatrix();
+    cam.position.set(c.x + Math.sin(a) * 3, c.y, c.z + Math.cos(a) * 3); cam.lookAt(c);
+    r.setViewport(i * 400, 0, 400, 600); r.setScissor(i * 400, 0, 400, 600); r.setScissorTest(true);
+    r.render(scene, cam);
+  });
+};
+window.ready = true;
+</script>

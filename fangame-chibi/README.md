@@ -1,4 +1,9 @@
-# Fangame "Rinshan" — base del video
+# Fangame "Rinshan" — versión chibi del video
+
+> **Versión chibi.** Esta carpeta es una copia de `fangame/` con el mismo
+> video (misma coreografía, tiempos y diálogos), pero con Kaika y Shizuka en
+> proporciones SD de unas 2,5 a 3 cabezas, para no tener que animar manos
+> detalladas. Lo propio de esta versión está en "Versión chibi", al final.
 
 Proyecto paralelo a riichi-mahjong-aero: un juego de mahjong con poderes y
 personajes **originales** que hacen guiño a Saki (no copias: ni nombres, ni
@@ -71,3 +76,56 @@ Son unos 13 minutos de render en este contenedor.
 **Ojos:** parpadeo cambiando la textura (abierta / cerrada / sonrisa) en momentos fijos del tiempo.
 
 **Cámara:** los planos están en `SHOTS`. Hay que revisar cuadros sueltos antes de renderizar todo.
+
+## Versión chibi
+
+**Diseño** (`arte/*_chibi*`): con `edit_image.py`, que usa la lámina original
+como referencia (endpoint de edición de gpt-image-2), para que el chibi sea el
+mismo personaje. Las manos no tienen dedos:
+- **Kaika:** el cárdigan grande le tapa las manos (moe-sode). Meshy igual le
+  puso unas manitos lisas bajo la manga.
+- **Shizuka:** manos redondas tipo mitón.
+
+**Meshy** (`meshy/chibi/`):
+- image-to-3d con `ai_model: latest`, remallado a 20 000 triángulos y pose en
+  A: **30 créditos** cada uno, no 15.
+- Esqueleto con `height_meters: 1.05`: la cabeza grande no confundió al
+  esqueleto automático, y Head y Hips quedaron en su lugar.
+- Animaciones: `Chair_Sit_Idle_F`, `Sitting_Answering_Questions`,
+  `Sitting_Clap`, `Sit_on_Chair_Arms_Crossed` y
+  `Sit_Hands_on_Head_Lean_Back` (3 créditos cada una). "Rascarse" y "lentes"
+  vienen de los mismos text-to-motion de la versión normal, aplicados con
+  `motion_task_id` (3 créditos cada uno).
+- Total: 2 × 30 + 2 × 5 + 9 acciones × 3 = 97 créditos.
+- Los `.glb` crudos y los viejos quedan fuera del repo (`meshy/*.glb`,
+  `meshy/viejos/`).
+
+**Escena** (`escena/scene.js`, constantes arriba del todo, con parámetros de
+URL para probar):
+- `CHIBI_SCALE` (`?cs=`, 1,35): el modelo mide 1,05 m y se dibuja a ~1,42 m.
+- `SEAT_UP` (`?seat=`, 0,5): las dos sillas usadas son más altas y tienen un
+  cojín (`CUSHION`), para que el torso corto quede sobre la mesa.
+- `SEAT_Z` (`?sz=`, 0,6): las sillas van más cerca de la mesa, porque los
+  brazos son cortos.
+- **Planos:** casi todos los cerrados se movieron. La cabeza mide ~0,45 m y
+  la cámara quedaba dentro de alguna cabeza.
+- **Gestos:** el aplauso y las manos a la cabeza ahora son clips del mismo
+  modelo (sin archivos aparte). Subirse los lentes es IK de la mano derecha al
+  puente de los lentes, porque el clip no llega a la cara con brazos tan
+  cortos (`?gy=`, `?gf=`, `?groll=`, `?gflex=`).
+- **Libreta:** la mano-mitón tapaba el "0", así que escribe desde más lejos
+  (`WRITE_OFF`) con un lápiz más largo.
+- **Mentón:** `softenJaw()` queda apagado (`?jaw=on` lo prende): las caras
+  chibi no lo necesitan.
+
+**Ojos:**
+- `FY=0.15 DIST=0.85 FOV=22 node uvprobe.mjs`, después `python3 ojos.py`
+  (necesita scipy).
+- A Shizuka se le hace además una limpieza en el espacio de la textura,
+  alrededor de cada iris (`texclean`), porque el marco de los lentes tapa
+  parte del ojo en la sonda.
+
+**Herramientas nuevas:**
+- `ver.mjs <glb> <out.png> [clip] [t] [bones]`: vistas de frente, 3/4 y
+  perfil de un modelo, con el esqueleto si se pide.
+- `hoja.py out.jpg t1 t2 …`: hoja de contacto de `salida/fotos/`.

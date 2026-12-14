@@ -2,7 +2,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 const head = readFileSync('capturar.mjs', 'utf8').split('const [mode, ...rest]')[0];
 writeFileSync('.uv_run.mjs', head + `
-const shots = await page.evaluate(() => {
+const shots = await page.evaluate(([FY, DIST, FOV]) => {
   const { THREE, people, scene, renderer, camera } = window.cine;
   window.cine.frame(20);
   const mk = (fine) => { const c = document.createElement('canvas'); c.width = c.height = 2048; const g = c.getContext('2d'); const img = g.createImageData(2048, 2048);
@@ -16,8 +16,8 @@ const shots = await page.evaluate(() => {
     const headP = p.bones.Head.getWorldPosition(new THREE.Vector3());
     const front = p.bones.headfront.getWorldPosition(new THREE.Vector3());
     const fwd = front.clone().sub(headP); fwd.y = 0; fwd.normalize();
-    const face = headP.clone().add(new THREE.Vector3(0, 0.085, 0));
-    camera.position.copy(face).addScaledVector(fwd, 0.45); camera.fov = 16; camera.updateProjectionMatrix(); camera.lookAt(face);
+    const face = headP.clone().add(new THREE.Vector3(0, FY, 0));
+    camera.position.copy(face).addScaledVector(fwd, DIST); camera.fov = Number(FOV); camera.updateProjectionMatrix(); camera.lookAt(face);
     const orig = mesh.material;
     const res = {};
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -31,7 +31,7 @@ const shots = await page.evaluate(() => {
     out[id] = res;
   }
   return out;
-});
+}, [Number(process.env.FY || 0.085), Number(process.env.DIST || 0.45), process.env.FOV || 16]);
 const { writeFileSync: wfs } = await import('node:fs');
 for (const [id, r] of Object.entries(shots)) for (const [k, d] of Object.entries(r)) wfs('caras/' + id + '_' + k + '.png', Buffer.from(d.split(',')[1], 'base64'));
 await browser.close(); server.close();

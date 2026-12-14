@@ -5,3 +5,4 @@ meshy/*.glb
 meshy/gestos/
 .*_run.mjs
 .uv_run.mjs
+meshy/viejos/
