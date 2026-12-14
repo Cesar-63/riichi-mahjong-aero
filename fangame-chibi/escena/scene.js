@@ -978,6 +978,8 @@ function outlineWeights(mesh, faceSkin) {
     w[i] = 1 - f;
     if (f > 0.5) faded++;
   }
+  const mit = g.userData.mitten;
+  if (mit) for (let i = 0; i < w.length; i++) if (mit[i] > 0) w[i] = Math.min(w[i], 1 - 2.2 * mit[i]);
   g.setAttribute('aOutline', new THREE.BufferAttribute(w, 1));
   return faded;
 }
@@ -1016,6 +1018,104 @@ function softenJaw(mesh, cfg) {
     pos.setXYZ(i, v.x, v.y, v.z); moved++;
   }
   pos.needsUpdate = true; g.computeBoundingSphere();
+  return moved;
+}
+// Chibi hands without fingers: Meshy modelled fingers anyway, so at load time the hand vertices past the
+// wrist are pushed onto an ellipsoid fitted to the hand (a mitten). For Kaika it is also shrunk back into the sleeve.
+const MITTEN = {
+  // paint: 'skin' (a flat skin texel) or 'sleeve' (a texel of the forearm cloth: the hand reads as the end of the sleeve)
+  kaika: { start: Number(QS0.get('mk0') ?? 0.1), size: Number(QS0.get('mks') ?? 0.55), back: Number(QS0.get('mkb') ?? 0.3), paint: 'sleeve' },
+  shizuka: { start: Number(QS0.get('ms0') ?? 0.2), size: Number(QS0.get('mss') ?? 0.8), back: Number(QS0.get('msb') ?? 0.12), paint: 'skin' },
+};
+function texelReader(img) {
+  const N = 1024, cv = document.createElement('canvas'); cv.width = cv.height = N;
+  const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, N, N);
+  const px = g.getImageData(0, 0, N, N).data;
+  return (u, v) => { const x = Math.min(N - 1, Math.floor(u * N)), y = Math.min(N - 1, Math.floor(v * N)), o = (y * N + x) * 4; return [px[o], px[o + 1], px[o + 2]]; };
+}
+function mittenHands(mesh, cfg) {
+  const uvA = mesh.geometry.attributes.uv;
+  const texel = texelReader(mesh.material.map.image);
+  const mit = new Float32Array(uvA.count), mcol = new THREE.BufferAttribute(new Float32Array(uvA.count * 3), 3);
+  if (!cfg || QS0.get('mitten') === 'off') return 0;
+  const g = mesh.geometry, pos = g.attributes.position, nrm = g.attributes.normal, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+  const bones = mesh.skeleton.bones;
+  const bp = (i) => new THREE.Vector3().setFromMatrixPosition(mesh.skeleton.boneInverses[i].clone().invert());
+  let moved = 0;
+  for (const side of ['Left', 'Right']) {
+    const hi = bones.findIndex((b) => b.name === side + 'Hand'), fi = bones.findIndex((b) => b.name === side + 'ForeArm');
+    const W = bp(hi), D = W.clone().sub(bp(fi)).normalize();
+    const hw = (i) => { let w = 0; for (let k = 0; k < 4; k++) if (si.getComponent(i, k) === hi) w += sw.getComponent(i, k); return w; };
+    const v = new THREE.Vector3();
+    const sel = [];
+    let L = 0;
+    for (let i = 0; i < pos.count; i++) {
+      const w = hw(i); if (w < 0.25) continue;
+      v.fromBufferAttribute(pos, i); const sAl = v.clone().sub(W).dot(D);
+      if (sAl > -0.02) { sel.push(i); L = Math.max(L, sAl); }
+    }
+    if (!sel.length) continue;
+    // principal axes of the hand part (past the start point)
+    const s0 = cfg.start * L;
+    const pts = sel.map((i) => v.fromBufferAttribute(pos, i).clone()).filter((p) => p.clone().sub(W).dot(D) > s0);
+    const C = pts.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / pts.length);
+    // width axis: largest spread perpendicular to D
+    let best = null, bestVar = -1;
+    for (let k = 0; k < 18; k++) {
+      const a = (k / 18) * Math.PI;
+      const u = new THREE.Vector3(1, 0, 0); if (Math.abs(u.dot(D)) > 0.9) u.set(0, 1, 0);
+      const p1 = u.sub(D.clone().multiplyScalar(u.dot(D))).normalize(), p2 = D.clone().cross(p1);
+      const ax = p1.multiplyScalar(Math.cos(a)).addScaledVector(p2, Math.sin(a));
+      let vr = 0; for (const p of pts) vr += (p.clone().sub(C).dot(ax)) ** 2;
+      if (vr > bestVar) { bestVar = vr; best = ax; }
+    }
+    const X = best, Y = D.clone().cross(X).normalize();
+    const ext = (ax) => Math.sqrt(pts.reduce((a, p) => a + (p.clone().sub(C).dot(ax)) ** 2, 0) / pts.length) * 2.0;
+    const rD = Math.max(ext(D), (L - s0) * 0.55) * cfg.size, rX = ext(X) * cfg.size, rY = Math.max(ext(Y), rX * 0.6) * cfg.size;
+    const C2 = C.clone().addScaledVector(D, -cfg.back * L);
+    // one flat texel for the whole mitten: the lightest skin texel of the hand, or the commonest forearm cloth texel
+    let flat = null;
+    if (cfg.paint === 'sleeve') {
+      const cand = [];
+      for (let i = 0; i < pos.count; i++) {
+        let w = 0; for (let k = 0; k < 4; k++) if (si.getComponent(i, k) === fi) w += sw.getComponent(i, k);
+        if (w > 0.7) cand.push(i);
+      }
+      const cols = cand.map((i) => texel(uvA.getX(i), uvA.getY(i)));
+      const med = [0, 1, 2].map((c) => cols.map((x) => x[c]).sort((a, b) => a - b)[cols.length >> 1]);
+      let bd = 1e9; for (const i of cand) { const x = texel(uvA.getX(i), uvA.getY(i)); const d = Math.abs(x[0] - med[0]) + Math.abs(x[1] - med[1]) + Math.abs(x[2] - med[2]); if (d < bd) { bd = d; flat = [uvA.getX(i), uvA.getY(i)]; } }
+    } else {
+      let bd = 1e9;
+      for (const i of sel) { const x = texel(uvA.getX(i), uvA.getY(i)); const d = Math.abs(x[0] - 255) + Math.abs(x[1] - 236) + Math.abs(x[2] - 222); if (d < bd) { bd = d; flat = [uvA.getX(i), uvA.getY(i)]; } }
+    }
+    for (const i of sel) {
+      v.fromBufferAttribute(pos, i);
+      const sAl = v.clone().sub(W).dot(D);
+      const f = clamp((sAl + 0.02 - s0 * 0.3) / Math.max(1e-4, s0 * 0.7 + 0.02)) * clamp((hw(i) - 0.25) / 0.35);
+      if (f <= 0) continue;
+      const d = v.clone().sub(C2);
+      const lx = d.dot(X) / rX, ly = d.dot(Y) / rY, lz = d.dot(D) / rD;
+      const r = Math.sqrt(lx * lx + ly * ly + lz * lz) || 1;
+      const onE = C2.clone().addScaledVector(X, lx / r * rX).addScaledVector(Y, ly / r * rY).addScaledVector(D, lz / r * rD);
+      const n = X.clone().multiplyScalar(lx / r / rX).addScaledVector(Y, ly / r / rY).addScaledVector(D, lz / r / rD).normalize();
+      v.lerp(onE, f); pos.setXYZ(i, v.x, v.y, v.z);
+      mit[i] = Math.max(mit[i], clamp((f - 0.1) / 0.5));
+      // premultiplied by the weight, so the shader can divide it back after interpolation
+      if (flat) { const c = texel(flat[0], flat[1]); mcol.setXYZ(i, c[0] / 255 * mit[i], c[1] / 255 * mit[i], c[2] / 255 * mit[i]); }
+      const n0 = new THREE.Vector3().fromBufferAttribute(nrm, i).lerp(n, f).normalize(); nrm.setXYZ(i, n0.x, n0.y, n0.z);
+      moved++;
+    }
+  }
+  pos.needsUpdate = true; nrm.needsUpdate = true; g.computeBoundingSphere();
+  // spread the flat colour to every vertex near a mitten one, so blended triangles never fetch a black colour
+  g.setAttribute('aMitten', new THREE.BufferAttribute(mit, 1));
+  g.setAttribute('aMittenCol', mcol);
+  g.userData.mitten = mit;
+  const m = mesh.material;
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'attribute float aMitten;\nattribute vec3 aMittenCol;\nvarying float vMitten;\nvarying vec3 vMittenCol;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vMitten = aMitten; vMittenCol = aMittenCol;');
+    sh.fragmentShader = 'varying float vMitten;\nvarying vec3 vMittenCol;\n' + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n if (vMitten > 0.001) diffuseColor.rgb = mix(diffuseColor.rgb, pow(vMittenCol / max(vMitten, 1e-3), vec3(2.2)), clamp(vMitten * 1.6, 0.0, 1.0));');
+  };
   return moved;
 }
 function addOutlineHull(mesh) {
@@ -1062,6 +1162,7 @@ async function loadPerson(id, url, { seat, yaw, clip, rest }) {
     const faceSkin = (r, g, b) => r > 140 && r - b > 22 && r >= g && g >= b - 10;
     for (const m of skinned) {
       console.log(id, 'outline jaw verts', softenJaw(m, JAW[id]));
+      console.log(id, 'mitten verts', mittenHands(m, MITTEN[id]));
       const faded = outlineWeights(m, faceSkin);
       console.log(id, 'outline faded verts', faded);
       m.material.userData.outlineParameters = { visible: false };

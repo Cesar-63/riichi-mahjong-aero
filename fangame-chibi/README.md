@@ -81,10 +81,25 @@ Son unos 13 minutos de render en este contenedor.
 
 **Diseño** (`arte/*_chibi*`): con `edit_image.py`, que usa la lámina original
 como referencia (endpoint de edición de gpt-image-2), para que el chibi sea el
-mismo personaje. Las manos no tienen dedos:
-- **Kaika:** el cárdigan grande le tapa las manos (moe-sode). Meshy igual le
-  puso unas manitos lisas bajo la manga.
-- **Shizuka:** manos redondas tipo mitón.
+mismo personaje. En las láminas, Kaika tiene las manos tapadas por las mangas
+(moe-sode) y Shizuka tiene mitones.
+
+**Ojo: Meshy les hizo manos con cinco dedos igual** (el pose en A del modelo
+3D las "completa"). Por eso `mittenHands()` en `scene.js` las convierte en
+mitones al cargar:
+- Los vértices de la mano que quedan más allá de la muñeca se proyectan sobre
+  un elipsoide ajustado a la mano, con los dedos fundidos.
+- En el shader se pintan de un solo color plano (`aMitten`, `aMittenCol`):
+  - **Kaika:** el color de la lana del antebrazo, con la mano achicada hacia
+    la manga. Se lee como el puño del cárdigan.
+  - **Shizuka:** piel, como un mitón liso.
+- El contorno se mete hacia adentro en esa zona, porque los triángulos de los
+  dedos aplastados dejaban manchas.
+- `?mitten=off` lo apaga. `node manos.mjs <t> x` y
+  `python3 manos_hoja.py out.jpg` sacan primeros planos de las cuatro manos.
+
+Revisarlo siempre en primer plano: en los cuadros a 1280 px los dedos se ven
+poco y es fácil pasarlos por alto.
 
 **Meshy** (`meshy/chibi/`):
 - image-to-3d con `ai_model: latest`, remallado a 20 000 triángulos y pose en
