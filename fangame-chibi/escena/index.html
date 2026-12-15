@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Rinshan — escena</title>
+<style>
+  @font-face { font-family: 'Rounded'; src: url(fonts/m-plus-rounded-1c-latin-800-normal.woff2) format('woff2'); font-weight: 800; }
+  @font-face { font-family: 'Rounded'; src: url(fonts/m-plus-rounded-1c-latin-500-normal.woff2) format('woff2'); font-weight: 500; }
+  @font-face { font-family: 'Hand'; src: url(fonts/caveat-latin-700-normal.woff2) format('woff2'); font-weight: 700; }
+  html, body { margin: 0; background: #000; overflow: hidden; }
+  #stage { position: relative; width: 1280px; height: 720px; overflow: hidden; }
+  canvas { display: block; }
+  #grade { position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 55%, rgba(30,10,20,0.45) 100%); }
+  #warm { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light; background: linear-gradient(100deg, rgba(255,150,60,0.35), rgba(255,120,80,0.05) 60%, rgba(80,60,160,0.15)); }
+  #fade { position: absolute; inset: 0; background: #000; pointer-events: none; }
+  #sub { position: absolute; left: 0; right: 0; bottom: 46px; text-align: center; pointer-events: none;
+    font-family: 'Rounded', sans-serif; font-weight: 800; font-size: 34px; color: #fff; letter-spacing: 0.5px;
+    text-shadow: 0 0 4px #000, 0 0 4px #000, 2px 2px 0 #1a1020, -2px 2px 0 #1a1020, 2px -2px 0 #1a1020, -2px -2px 0 #1a1020; }
+  #sub .who { display: block; font-size: 22px; font-weight: 500; opacity: 0.92; margin-bottom: 2px; }
+  #sub .who.k { color: #ffd2a8; } #sub .who.s { color: #bfe3ff; }
+  #place { position: absolute; left: 56px; top: 48px; font-family: 'Rounded', sans-serif; font-weight: 500; font-size: 22px;
+    color: #fff; text-shadow: 0 0 6px rgba(0,0,0,0.8); letter-spacing: 1px; }
+  #place b { display: block; font-weight: 800; font-size: 30px; }
+  #call { position: absolute; right: 90px; top: 120px; font-family: 'Rounded', sans-serif; font-weight: 800; font-size: 96px;
+    color: #fff4dc; -webkit-text-stroke: 3px #5a1a10; text-shadow: 0 0 24px rgba(255,170,80,0.9); transform-origin: center; }
+  #title { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-family: 'Rounded', sans-serif; color: #fff; text-shadow: 0 0 18px rgba(255,140,60,0.9); }
+  #title .big { font-weight: 800; font-size: 72px; letter-spacing: 4px; }
+  #title .small { font-weight: 500; font-size: 26px; margin-top: 8px; letter-spacing: 2px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="grade"></div><div id="warm"></div>
+  <div id="place"></div>
+  <div id="call"></div>
+  <div id="sub"></div>
+  <div id="title"></div>
+  <div id="fade"></div>
+</div>
+<script type="importmap">{ "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/jsm/" } }</script>
+<script type="module" src="scene.js"></script>
+</body>
+</html>

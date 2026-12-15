@@ -1,0 +1,9 @@
+Redraw the character in the reference image as a cute SD / chibi figure for a 3D game model, same character design and same colors.
+
+Character sheet for 3D modeling: a single full-body FRONT view, standing straight in a relaxed A-pose (arms held clearly away from the body, angled down about 40 degrees), feet slightly apart, looking straight at the viewer. Centered, whole body visible with margin, plain pure white background, no shadow, no text, no props, symmetrical even lighting.
+
+Style: super-deformed chibi, about 2.5 heads tall: a big round head, big expressive eyes, tiny nose, small mouth, short stubby arms and legs, simple chunky shapes, flat colors with very simple cel shading and clean thick outlines, like a vinyl figure or a chibi mascot. Minimal fine detail.
+
+Hands: NO fingers. Simple small round mitten-like hands (smooth rounded nubs, no separate fingers or thumbs) peeking out of slightly long blazer sleeves.
+
+Character: Shizuka Takahara, calm and serious. Long straight silver hair reaching her back, neat straight bangs, a plain black hairband. Big pale ice-blue eyes behind thin black rectangular glasses, composed slightly stern expression. Fitted navy blazer with a small silver crest, white collar, burgundy necktie, grey-and-navy plaid pleated skirt, black tights, brown loafers.
